@@ -1,15 +1,20 @@
 
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy import text
-
-from app.database import engine
-
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import engine, get_db
+
 from app.agents.renter_agent import RenterAgent
 from app.agents.provider_agent import ProviderAgent
 from app.agents.matchmaking_agent import MatchmakingAgent
+from app.agents.negotiation_agent import NegotiationAgent
+from app.agents.booking_agent import BookingAgent
+
+
+# =========================================================
+# FASTAPI APPLICATION
+# =========================================================
 
 app = FastAPI(
     title="BoardPoint MAS API",
@@ -21,6 +26,10 @@ app = FastAPI(
 )
 
 
+# =========================================================
+# ROOT ENDPOINT
+# =========================================================
+
 @app.get("/")
 def root():
     return {
@@ -28,6 +37,10 @@ def root():
         "status": "online"
     }
 
+
+# =========================================================
+# HEALTH CHECK ENDPOINT
+# =========================================================
 
 @app.get("/health")
 def health_check():
@@ -46,6 +59,11 @@ def health_check():
             "database": "disconnected"
         }
 
+
+# =========================================================
+# RENTER AGENT
+# =========================================================
+
 @app.get("/api/agents/renter/{renter_id}/preferences")
 def get_renter_preferences(
     renter_id: str,
@@ -63,6 +81,11 @@ def get_renter_preferences(
 
     return result
 
+
+# =========================================================
+# PROVIDER AGENT
+# =========================================================
+
 @app.get("/api/agents/provider/{provider_id}/information")
 def get_provider_information(
     provider_id: str,
@@ -79,6 +102,11 @@ def get_provider_information(
         )
 
     return result
+
+
+# =========================================================
+# MATCHMAKING AGENT
+# =========================================================
 
 @app.get("/api/agents/matchmaking/{renter_id}")
 def find_matching_rooms(
@@ -98,3 +126,69 @@ def find_matching_rooms(
     return result
 
 
+# =========================================================
+# NEGOTIATION AGENT - START NEGOTIATION
+# =========================================================
+
+@app.post("/api/agents/negotiation/start")
+def start_negotiation(
+    room_id: str,
+    renter_id: str,
+    proposed_rent: float,
+    proposed_deposit: float,
+    proposed_lease_months: int,
+    db: Session = Depends(get_db)
+):
+    agent = NegotiationAgent(db)
+
+    result = agent.start_negotiation(
+        room_id=room_id,
+        renter_id=renter_id,
+        proposed_rent=proposed_rent,
+        proposed_deposit=proposed_deposit,
+        proposed_lease_months=proposed_lease_months
+    )
+
+    return {
+        "success": True,
+        **result
+    }
+
+
+# =========================================================
+# NEGOTIATION AGENT - RESPOND TO COUNTEROFFER
+# =========================================================
+
+@app.post("/api/agents/negotiation/{negotiation_id}/respond")
+def respond_to_counteroffer(
+    negotiation_id: str,
+    proposed_rent: float,
+    proposed_deposit: float,
+    proposed_lease_months: int,
+    db: Session = Depends(get_db)
+):
+    agent = NegotiationAgent(db)
+
+    result = agent.respond_to_counteroffer(
+        negotiation_id=negotiation_id,
+        proposed_rent=proposed_rent,
+        proposed_deposit=proposed_deposit,
+        proposed_lease_months=proposed_lease_months
+    )
+
+    return {
+        "success": True,
+        **result
+    }
+
+# =========================================================
+# BOOKING AGENT - CONFIRM BOOKING
+# =========================================================
+@app.post("/api/agents/booking/{negotiation_id}/confirm")
+def confirm_booking(
+    negotiation_id: str,
+    db: Session = Depends(get_db)
+):
+    agent = BookingAgent(db)
+
+    return agent.create_booking(negotiation_id)

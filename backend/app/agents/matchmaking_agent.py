@@ -1,5 +1,6 @@
 
-from datetime import date
+import calendar
+from datetime import date, timedelta
 from pathlib import Path
 
 import joblib
@@ -7,7 +8,12 @@ import pandas as pd
 
 from sqlalchemy.orm import Session
 
-from app.db_models import Room, Property, RoomAvailability
+from app.db_models import (
+    Room,
+    Property,
+    RoomAvailability,
+    Booking
+)
 from app.agents.renter_agent import RenterAgent
 
 
@@ -22,6 +28,21 @@ class MatchmakingAgent:
     def __init__(self, db: Session):
         self.db = db
         self.renter_agent = RenterAgent(db)
+
+    @staticmethod
+    def add_months(start_date: date, months: int) -> date:
+        """Calculate the estimated move-out date."""
+        month_index = start_date.month - 1 + months
+
+        year = start_date.year + month_index // 12
+        month = month_index % 12 + 1
+
+        day = min(
+            start_date.day,
+            calendar.monthrange(year, month)[1]
+        )
+
+        return date(year, month, day)
 
     def calculate_inclusion_fit(self, room):
         inclusion_count = sum([
@@ -109,11 +130,6 @@ class MatchmakingAgent:
             preferences["move_in_date"]
         )
 
-        move_in_until = (
-            date.fromisoformat(preferences["move_in_until"])
-            if preferences["move_in_until"]
-            else move_in_date
-        )
 
         # Step 2: Retrieve rooms and properties
         room_records = (
@@ -199,26 +215,57 @@ class MatchmakingAgent:
             if inclusions["electricity"] and not room.electricity_included:
                 continue
 
-            # Check 9: Availability overlap
+            # Check 9: Calculate the complete rental period
+            requested_move_out_date = self.add_months(
+                move_in_date,
+                lease_months
+            )
+
+            last_occupied_day = (
+                requested_move_out_date - timedelta(days=1)
+            )
+
+            # Check 10: Room must be available for the entire rental period
             availability_records = (
                 self.db.query(RoomAvailability)
                 .filter(
                     RoomAvailability.room_id == room.id,
-                    RoomAvailability.status == "available"
+                    RoomAvailability.status == "available",
+                    RoomAvailability.available_from <= move_in_date,
+                    (
+                        (RoomAvailability.available_until.is_(None))
+                        |
+                        (
+                            RoomAvailability.available_until
+                            >= last_occupied_day
+                        )
+                    )
                 )
                 .all()
             )
 
-            has_matching_availability = any(
-                record.available_from <= move_in_until
-                and (
-                    record.available_until is None
-                    or record.available_until >= move_in_date
+            if not availability_records:
+                continue
+
+            # Check 11: Exclude overlapping confirmed bookings
+            overlapping_booking = (
+                self.db.query(Booking)
+                .filter(
+                    Booking.room_id == room.id,
+                    Booking.status == "confirmed",
+                    Booking.move_in_date < requested_move_out_date,
+                    (
+                        Booking.move_out_date.is_(None)
+                        |
+                        (
+                            Booking.move_out_date > move_in_date
+                        )
+                    )
                 )
-                for record in availability_records
+                .first()
             )
 
-            if not has_matching_availability:
+            if overlapping_booking:
                 continue
 
             # Calculate model features
@@ -241,6 +288,8 @@ class MatchmakingAgent:
                 "property_name": property_item.property_name,
                 "area": property_item.area,
                 "address": property_item.address,
+                "requested_move_in_date": move_in_date.isoformat(),
+                "estimated_move_out_date": requested_move_out_date.isoformat(),
                 "monthly_rent": monthly_rent,
                 "deposit_amount": float(room.deposit_amount),
                 "lease_months": lease_months,
@@ -249,6 +298,7 @@ class MatchmakingAgent:
                     "water": room.water_included,
                     "electricity": room.electricity_included
                 }
+                
             })
 
         # Step 4: Predict suitability using Random Forest
