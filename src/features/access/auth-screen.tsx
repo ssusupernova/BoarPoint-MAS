@@ -13,7 +13,8 @@ import {
 } from "@/components/access/ui";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/constants/colors";
-import { usePreviewSession, type Role } from "./preview-session";
+import { authService, useSession, type RegistrationRole } from "./session";
+import { messageFor } from "@/features/backend/connection";
 
 type Mode = "login" | "signup" | "forgot" | "reset";
 const content = {
@@ -39,21 +40,28 @@ const content = {
   },
 };
 export function AuthScreen({ mode }: { mode: Mode }) {
-  const session = usePreviewSession();
+  const session = useSession();
   const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [role, setRole] = useState<Role>("renter");
+  const [role, setRole] = useState<RegistrationRole>("renter");
   const [error, setError] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState("");
+  const [busy, setBusy] = useState(false);
   const current = content[mode];
   function edit(setter: (value: string) => void, value: string) {
     setter(value);
     setError("");
-    setSubmitted(false);
+    setSubmitted("");
   }
-  function submit() {
+  async function submit() {
+    if (busy) return;
     setError("");
+    if (mode === "signup" && !fullName.trim()) {
+      setError("Enter your full name.");
+      return;
+    }
     if (mode !== "reset" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError("Enter a valid email address.");
       return;
@@ -70,14 +78,34 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       setError("Your passwords must match.");
       return;
     }
-    setPassword("");
-    setConfirmation("");
-    if (mode === "login" || mode === "signup") {
-      session.enterPreview(email, role);
-      router.replace("/notifications");
-      return;
+    setBusy(true);
+    try {
+      if (mode === "login") {
+        const user = await session.signIn({ email: email.trim(), password });
+        router.replace(user.role === "admin" ? "/admin" : "/notifications");
+        return;
+      }
+      if (mode === "signup") {
+        const result = await authService.signUp({ email: email.trim(), password, role, fullName: fullName.trim() });
+        setSubmitted(result.confirmationRequired
+          ? "Check your email for confirmation instructions if this address is eligible."
+          : "Registration submitted. You can now try signing in.");
+      }
+      if (mode === "forgot") {
+        await authService.resetRequest(email.trim());
+        setSubmitted("If the address is registered, you’ll receive reset instructions.");
+      }
+      if (mode === "reset") {
+        await authService.updatePassword(password);
+        setSubmitted("Password updated. You can now log in.");
+      }
+      setPassword("");
+      setConfirmation("");
+    } catch (failure) {
+      setError(messageFor(failure));
+    } finally {
+      setBusy(false);
     }
-    setSubmitted(true);
   }
   return (
     <Screen>
@@ -104,7 +132,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         centered={mode === "forgot" || mode === "reset"}
       />
       {mode === "login" && <View style={styles.accent} />}
-      {(mode === "signup" || mode === "login") && (
+      {mode === "signup" && (
         <View style={styles.roles}>
           {(["renter", "provider"] as const).map((option) => (
             <Pressable
@@ -128,6 +156,10 @@ export function AuthScreen({ mode }: { mode: Mode }) {
             </Pressable>
           ))}
         </View>
+      )}
+      {mode === "signup" && (
+        <Field label="Full name" placeholder="Enter your full name" maxLength={150}
+          value={fullName} onChangeText={(value) => edit(setFullName, value)} />
       )}
       {mode !== "reset" && (
         <Field
@@ -169,21 +201,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         />
       )}
       {!!error && <Notice error>{error}</Notice>}
-      <Button title={current.button} onPress={submit} disabled={submitted} />
-      {submitted && (
-        <Notice>
-          {mode === "forgot"
-            ? "Preview complete. Email delivery will be connected with Supabase."
-            : "Password form validated. Password updates will be connected with Supabase."}
-        </Notice>
-      )}
-      {mode === "forgot" && submitted && (
-        <Button
-          secondary
-          title="Preview reset-password screen"
-          onPress={() => router.push("/auth/reset-password")}
-        />
-      )}
+      <Button title={busy ? "Please wait…" : current.button} onPress={submit} disabled={busy || !!submitted} />
+      {!!submitted && <Notice>{submitted}</Notice>}
       {mode === "login" ? (
         <TextAction
           title="New here? Create an account"
@@ -195,9 +214,6 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           onPress={() => router.replace("/auth/login")}
         />
       )}
-      <Text style={styles.preview}>
-        Frontend preview · Use sample details. Authentication is pending.
-      </Text>
     </Screen>
   );
 }
@@ -232,11 +248,4 @@ const styles = StyleSheet.create({
   selectedRole: { backgroundColor: "#DFE3DA", borderColor: colors.evergreen },
   roleText: { fontSize: 20, fontWeight: "700", color: colors.charcoal },
   hint: { color: "#59615B", marginTop: 12, fontSize: 14 },
-  preview: {
-    color: "#59615B",
-    fontSize: 12,
-    lineHeight: 18,
-    textAlign: "center",
-    marginTop: 16,
-  },
 });

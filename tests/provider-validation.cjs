@@ -6,18 +6,27 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const Module = require('node:module');
 const path = require('node:path');
-const filename = path.resolve(__dirname, '../src/features/provider/state.tsx');
-const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const loaded = new Module(filename, module);
-loaded.filename = filename;
-loaded.paths = module.paths;
-loaded._compile(compiled, filename);
-const { seedListings, validateListing } = loaded.exports;
-const valid = () => seedListings()[0];
-test('sample listings pass complete review', () => {
-  for (const listing of seedListings()) assert.equal(validateListing(listing, 'review'), '');
+function loadTypeScript(relativePath) {
+  const filename = path.resolve(__dirname, relativePath);
+  const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const loaded = new Module(filename, module);
+  loaded.filename = filename;
+  loaded.paths = module.paths;
+  loaded._compile(compiled, filename);
+  return loaded.exports;
+}
+const { validateListing } = loadTypeScript('../src/features/provider/validation.ts');
+const valid = () => ({
+  name: 'Test listing', area: 'Test city', address: 'Test address', description: 'Test description',
+  quiet: '22:00', rent: '3500', deposit: '3500', lease: '6', moveIn: '2026-12-01',
+  availableFrom: '2026-12-01', availableUntil: '2027-11-30', minRent: '3200',
+  minDeposit: '3000', minLease: '6', maxLease: '12', moveUntil: '2026-12-07',
+  weights: ['40', '20', '20', '20'],
+});
+test('valid listing passes complete review', () => {
+  assert.equal(validateListing(valid(), 'review'), '');
 });
 test('impossible dates and move-in outside availability are rejected', () => {
   for (const moveIn of ['2026-02-30', '2026-11-30', '2027-12-01'])

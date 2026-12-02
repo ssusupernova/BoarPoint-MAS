@@ -1,3 +1,4 @@
+import { messageFor, useBackendRead } from "@/features/backend/connection";
 import React, { useState, type ReactNode } from "react";
 import {
   Image,
@@ -14,32 +15,27 @@ import * as ImagePicker from "expo-image-picker";
 import { Feather } from "@expo/vector-icons";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { Screen } from "./ui";
-import { useProvider, validateListing, type Listing } from "./state";
+import { providerService, useProvider, type Listing } from "./state";
+import { validateListing } from "./validation";
 import { ProviderTabs } from "./tabs";
 
 const ink = "#18191D",
   green = "#617267",
   clay = "#B77659",
   line = "#D8DAD5";
-const pics = {
-  sunny: require("../../../assets/provider-rooms/sunny.jpg"),
-  garden: require("../../../assets/provider-rooms/garden.jpg"),
-  studio: require("../../../assets/provider-rooms/studio.jpg"),
-  detail: require("../../../assets/provider-rooms/detail.jpg"),
-  booking: require("../../../assets/provider-rooms/booking.jpg"),
-};
 type Icon = React.ComponentProps<typeof Feather>["name"];
 const icon = (name: Icon, size = 17, color = "#48594F") => (
   <Feather name={name} size={size} color={color} />
 );
-const currency = (n: string) => "₱" + Number(n).toLocaleString("en-PH");
+const currency = (n: string) => n.trim() ? "₱" + Number(n).toLocaleString("en-PH") : "—";
 const date = (v: string) =>
-  new Date(v + "T12:00:00").toLocaleDateString("en-US", {
+  v ? new Date(v + "T12:00:00").toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
-  });
+  }) : "Select date";
 const time = (v: string) => {
+  if (!v) return "Select time";
   const [h, m] = v.split(":").map(Number);
   return (
     (h % 12 || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM")
@@ -186,11 +182,9 @@ function Pair({ a, b }: { a: ReactNode; b: ReactNode }) {
   );
 }
 function Photo({
-  kind,
   uri,
   ratio = 4,
 }: {
-  kind: keyof typeof pics;
   uri?: string;
   ratio?: number;
 }) {
@@ -204,8 +198,8 @@ function Photo({
         backgroundColor: "#E4E6E0",
       }}
     >
-      <Image
-        source={uri ? { uri } : pics[kind]}
+      {uri ? <Image
+        source={{ uri }}
         resizeMode="cover"
         style={{
           position: "absolute",
@@ -214,7 +208,7 @@ function Photo({
           width: "100%",
           height: "100%",
         }}
-      />
+      /> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>{icon("image", 24)}</View>}
     </View>
   );
 }
@@ -247,7 +241,7 @@ function CoverPicker({
   return (
     <View style={{ gap: 6, marginTop: 6 }}>
       <Label bold>Listing cover photo</Label>
-      {uri && <Photo uri={uri} kind="sunny" />}
+      {uri && <Photo uri={uri} />}
       <Pressable
         accessibilityRole="button"
         disabled={busy}
@@ -371,7 +365,7 @@ function DateField({
   set: (v: string) => void;
 }) {
   const [open, show] = useState(false);
-  const [month, M] = useState(new Date(value + "T12:00:00"));
+  const [month, M] = useState(value ? new Date(value + "T12:00:00") : new Date());
   const y = month.getFullYear(),
     m = month.getMonth();
   return (
@@ -382,7 +376,7 @@ function DateField({
       <Pressable
         style={[ss.input, ss.row]}
         onPress={() => {
-          M(new Date(value + "T12:00:00"));
+          M(value ? new Date(value + "T12:00:00") : new Date());
           show(true);
         }}
       >
@@ -535,13 +529,21 @@ const terms = [
   "Inclusions",
 ];
 const icons: Icon[] = ["database", "shield", "calendar", "calendar", "droplet"];
-export function Prototype({ stage }: { stage: string }) {
+export function ProviderWorkspace({ stage }: { stage: string }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { listings, draft, update, start, save } = useProvider();
+  const { listings, loading, error: listingError, reload, draft, update, start, save } = useProvider();
   const [error, E] = useState("");
   const [finished, F] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const negotiationRead = useBackendRead(providerService.listNegotiations, stage === "negotiations" || stage === "negotiation");
+  const bookingRead = useBackendRead(providerService.listBookings, stage === "bookings" || stage === "booking");
+  const visibleNegotiations = negotiationRead.data?.filter(item => (!id || id === item.listingId) && item.finished === finished);
+  const visibleBookings = bookingRead.data?.filter(item => !id || item.listingId === id);
+  const negotiation = negotiationRead.data?.find(item => item.id === id);
+  const booking = bookingRead.data?.find(item => item.id === id);
+  const listing = listings.find(item => item.id === id);
   const d =
-    stage === "listing" ? (listings.find((l) => l.id === id) ?? draft) : draft;
+    stage === "listing" ? (listing ?? draft) : draft;
   const title: Record<string, string> = {
     listings: "Your listings",
     add: "Add a listing",
@@ -551,6 +553,8 @@ export function Prototype({ stage }: { stage: string }) {
     listing: "Listing details",
     negotiations: "Negotiations",
     bookings: "Bookings",
+    negotiation: "Negotiation details",
+    booking: "Booking details",
   };
   const subtitle: Record<string, string> = {
     listings: "Manage your rooms and rental terms.",
@@ -603,13 +607,18 @@ export function Prototype({ stage }: { stage: string }) {
       />
     </>
   );
-  const next = () => {
+  const next = async () => {
+    if (saving) return;
     const err = validateListing(d, stage);
     E(err);
     if (err) return;
     if (stage === "review") {
-      const key = save();
-      router.replace(("/provider/listing?id=" + key) as Href);
+      setSaving(true);
+      try {
+        const key = await save();
+        router.replace(("/provider/listing?id=" + encodeURIComponent(key)) as Href);
+      } catch (failure) { E(messageFor(failure)); }
+      finally { setSaving(false); }
     } else navigate({ add: "terms", terms: "agent", agent: "review" }[stage]!);
   };
   const wizard = ["add", "terms", "agent", "review"].includes(stage);
@@ -618,7 +627,7 @@ export function Prototype({ stage }: { stage: string }) {
       footer={
         <ProviderTabs
           selected={
-            ["bookings", "negotiations"].includes(stage) ? stage : "listings"
+            stage.startsWith("book") ? "bookings" : stage.startsWith("negotiation") ? "negotiations" : "listings"
           }
         />
       }
@@ -667,18 +676,15 @@ export function Prototype({ stage }: { stage: string }) {
               text="＋  Add listing"
               press={() => {
                 start();
-                update({
-                  name: "Sunny Private Room",
-                  description:
-                    "A bright private room with Wi-Fi and water included.",
-                });
                 navigate("add");
               }}
             />
-            <Badge>{listings.length} rooms</Badge>
+            {loading && <Info>Loading listings…</Info>}
+            {!loading && listingError && <><Info>{listingError}</Info><Button text="Retry" outline press={reload} /></>}
+            {!loading && !listingError && !listings.length && <Info>No listings yet.</Info>}
             {listings.map((l) => (
               <Card key={l.id}>
-                <Photo uri={l.coverUri} kind={l.photo} />
+                <Photo uri={l.coverUri} />
                 <Label bold size={16}>
                   {l.name}
                 </Label>
@@ -690,10 +696,7 @@ export function Prototype({ stage }: { stage: string }) {
                     <Label bold>{currency(l.rent)} / month</Label>
                   </View>
                   <Badge soft>
-                    {l.id === "sunny"
-                      ? "▦  Booked Dec 1–May 31"
-                      : "▦  Available from " +
-                        date(l.availableFrom).split(",")[0]}
+                    {date(l.availableFrom)}
                   </Badge>
                 </View>
                 <Button
@@ -883,7 +886,7 @@ export function Prototype({ stage }: { stage: string }) {
         {stage === "review" && (
           <>
             <Card title="Room information" edit={() => navigate("add")}>
-              {d.coverUri && <Photo uri={d.coverUri} kind={d.photo} />}
+              {d.coverUri && <Photo uri={d.coverUri} />}
               <Row i="home" label={d.name} value={d.type} />
               <Label>{d.area}</Label>
               <Row i="wifi" label={included + " included"} />
@@ -921,7 +924,7 @@ export function Prototype({ stage }: { stage: string }) {
               <Info>These limits are not part of the public listing.</Info>
             </Card>
             <Info>
-              Saving makes this room available for matchmaking in this preview.
+              Review your listing details before saving.
             </Info>
           </>
         )}
@@ -934,20 +937,20 @@ export function Prototype({ stage }: { stage: string }) {
                   add: "Continue to rental terms",
                   terms: "Continue to agent settings",
                   agent: "Review listing",
-                  review: "Save listing",
+                  review: saving ? "Saving…" : "Save listing",
                 }[stage]!
               }
               press={next}
             />
           </>
         )}
-        {stage === "listing" && (
+        {stage === "listing" && !listing && <Info>{loading ? "Loading listing…" : listingError || "Listing not found."}</Info>}
+        {stage === "listing" && listing && (
           <>
             <Pair
               a={
                 <Photo
                   uri={d.coverUri}
-                  kind={d.photo === "sunny" ? "detail" : d.photo}
                   ratio={1.4}
                 />
               }
@@ -958,9 +961,7 @@ export function Prototype({ stage }: { stage: string }) {
                   </Label>
                   <Row i="map-pin" label={d.area + " · " + d.type} />
                   <Badge soft>
-                    {d.id === "sunny"
-                      ? "Booked Dec 1, 2026–May 31, 2027"
-                      : "Available from " + date(d.availableFrom)}
+                    {date(d.availableFrom)}
                   </Badge>
                 </>
               }
@@ -1011,146 +1012,48 @@ export function Prototype({ stage }: { stage: string }) {
             />
           </>
         )}
-        {stage === "negotiations" && (
-          <>
-            <View style={ss.segment}>
-              {["Active", "Finished"].map((v, i) => (
-                <Pressable
-                  key={v}
-                  onPress={() => F(!!i)}
-                  style={[
-                    ss.segmentItem,
-                    finished === !!i && { backgroundColor: green },
-                  ]}
-                >
-                  <Text style={{ color: finished === !!i ? "white" : ink }}>
-                    {v}
-                    {!i
-                      ? " (" +
-                        ["garden", "studio"].filter((k) => !id || id === k)
-                          .length +
-                        ")"
-                      : ""}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Info i="repeat">
-              Monitor progress. Your private limits stay hidden.
-            </Info>
-            {(finished ? ["sunny"] : ["garden", "studio"])
-              .filter((k) => !id || id === k)
-              .map((k) => {
-                const active = k === "garden",
-                  done = k === "sunny",
-                  l = listings.find((x) => x.id === k)!;
-                return (
-                  <Card key={k}>
-                    <Pair
-                      a={<Photo uri={l.coverUri} kind={l.photo} ratio={2.1} />}
-                      b={
-                        <>
-                          <Label bold size={16}>
-                            {l.name}
-                          </Label>
-                          <Label size={12}>
-                            Session N-00{active ? 2 : done ? 1 : 3}
-                          </Label>
-                          <Badge soft={active || done}>
-                            {done
-                              ? "Agreement reached"
-                              : active
-                                ? "Negotiating"
-                                : "Validating agreement"}
-                          </Badge>
-                        </>
-                      }
-                    />
-                    <Row i="users" label="Renter Agent  ↔  Provider Agent" />
-                    <Info>
-                      {active ? "Latest counteroffer" : "Agreed rent"}{" "}
-                      {active ? "₱4,000" : done ? "₱3,300" : "₱4,600"} / month
-                    </Info>
-                    <Row
-                      i="calendar"
-                      label={
-                        active
-                          ? "Deposit ₱4,000 · Lease 6 months"
-                          : done
-                            ? "Booking confirmed"
-                            : "Checking terms and availability"
-                      }
-                    />
-                    <Label size={11}>
-                      {active
-                        ? "Updated just now"
-                        : done
-                          ? "Session finished"
-                          : "Booking is not confirmed yet.     Updated 1 min ago."}
-                    </Label>
-                    <Button
-                      small
-                      outline={!active}
-                      text={active ? "View negotiation" : "View progress"}
-                      press={() =>
-                        navigate(
-                          "negotiation",
-                          active ? "active" : done ? "agreed" : "validating",
-                        )
-                      }
-                    />
-                  </Card>
-                );
-              })}
-            {id &&
-              !(finished ? ["sunny"] : ["garden", "studio"]).includes(id) && (
-                <Info>
-                  No {finished ? "finished" : "active"} negotiations for this
-                  room.
-                </Info>
-              )}
-            <Info>You can leave this screen while your agents work.</Info>
-          </>
-        )}
-        {stage === "bookings" && (
-          <>
-            {!id || id === "sunny" ? (
-              <>
-                <Badge>1 confirmed booking</Badge>
-                <Card>
-                  <Photo kind="booking" ratio={2.85} />
-                  <Badge soft>Confirmed · O5</Badge>
-                  <Label bold size={22}>
-                    Sunny Private Room
-                  </Label>
-                  <Row i="map-pin" label="Dapitan City" />
-                  <Row i="calendar" label="Booking BK-001" />
-                  <Info i="calendar">
-                    Dec 1, 2026 – May 31, 2027{"\n"}6-month stay
-                  </Info>
-                  <Row i="database" label="Monthly rent" value="₱3,300" />
-                  <Row i="shield" label="Security deposit" value="₱3,300" />
-                  <Row i="droplet" label="Inclusions" value="Wi-Fi + water" />
-                  <Info>Confirmed Nov 15, 2026</Info>
-                  <Button
-                    text="View booking details"
-                    press={() => navigate("booking", "confirmed")}
-                  />
-                </Card>
-              </>
-            ) : (
-              <Card title="No confirmed bookings yet">
-                <Label>
-                  Confirmed reservations for this room will appear here.
-                </Label>
-              </Card>
-            )}
-            <Info>
-              Only confirmed bookings appear here. View unsuccessful runs in
-              Negotiations.
-            </Info>
-          </>
-        )}
+        {(stage === "negotiations" || stage === "negotiation") && <>
+          {negotiationRead.loading && <Info>Loading negotiations…</Info>}
+          {!!negotiationRead.error && <><Info>{negotiationRead.error}</Info><Button text="Retry" outline press={negotiationRead.reload} /></>}
+          {stage === "negotiations" && <>
+            <View style={ss.segment}>{["Active", "Finished"].map((label, index) =>
+              <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: finished === Boolean(index) }}
+                onPress={() => F(Boolean(index))} style={[ss.segmentItem, finished === Boolean(index) && { backgroundColor: green }]}>
+                <Text style={{ color: finished === Boolean(index) ? "white" : ink }}>{label}</Text>
+              </Pressable>
+            )}</View>
+            {!negotiationRead.loading && !negotiationRead.error && !visibleNegotiations?.length && <Info>No {finished ? "finished" : "active"} negotiations yet.</Info>}
+            {visibleNegotiations?.map(item => <Card title={item.roomName} key={item.id}><Badge>{item.status}</Badge>
+              <Button text="View negotiation" outline press={() => navigate("negotiation", item.id)} />
+            </Card>)}
+          </>}
+          {stage === "negotiation" && negotiation && <Card title={negotiation.roomName}>
+            <Badge>{negotiation.status}</Badge>
+            {negotiation.offer && <Row i="database" label="Latest offer" value={negotiation.offer} />}
+            {negotiation.history.map((event, index) => <Label key={index}>{event}</Label>)}
+          </Card>}
+          {stage === "negotiation" && !negotiationRead.loading && !negotiationRead.error && !negotiation && <Info>Negotiation not found.</Info>}
+        </>}
+        {(stage === "bookings" || stage === "booking") && <>
+          {bookingRead.loading && <Info>Loading bookings…</Info>}
+          {!!bookingRead.error && <><Info>{bookingRead.error}</Info><Button text="Retry" outline press={bookingRead.reload} /></>}
+          {stage === "bookings" && <>
+            {!bookingRead.loading && !bookingRead.error && !visibleBookings?.length && <Info>No bookings yet.</Info>}
+            {visibleBookings?.map(item => <Card title={item.roomName} key={item.id}>
+              <Row i="calendar" label="Move-in" value={item.moveIn} />
+              <Button text="View booking" outline press={() => navigate("booking", item.id)} />
+            </Card>)}
+          </>}
+          {stage === "booking" && booking && <Card title={booking.roomName}>
+            <Row i="user" label="Renter" value={booking.renter} />
+            <Row i="database" label="Monthly rent" value={booking.rent} />
+            <Row i="shield" label="Deposit" value={booking.deposit} />
+            <Row i="calendar" label="Lease" value={booking.lease} />
+            <Row i="calendar" label="Move-in" value={booking.moveIn} />
+            <Row i="droplet" label="Inclusions" value={booking.inclusions} />
+          </Card>}
+          {stage === "booking" && !bookingRead.loading && !bookingRead.error && !booking && <Info>Booking not found.</Info>}
+        </>}
       </View>
     </Screen>
   );

@@ -1,24 +1,21 @@
-import { useState } from "react";
+import { messageFor, useBackendRead } from "@/features/backend/connection";
+import { useCallback, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import { router, type Href } from "expo-router";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors } from "@/constants/colors";
-import { peso, rooms, useRenter, type Room } from "./state";
+import { peso, renterService, useRenter, type Booking as BookingRecord, type Negotiation as NegotiationRecord, type Outcome, type Room, type Terms as RentalTerms } from "./state";
 
-const photos = {
-  sunny: require("../../../assets/images/room-sunny.png"),
-  garden: require("../../../assets/images/room-garden.png"),
-  studio: require("../../../assets/images/room-studio.png"),
-};
 const green = "#607568";
 const dark = "#1F2823";
 const muted = "#626567";
 const rust = "#B77961";
 const go = (stage: string) => router.push(`/renter/${stage}` as Href);
-const preview = (stage: string) => router.push(`/renter/${stage}?preview=1` as Href);
-function useDemoPreview() { return useLocalSearchParams<{ preview?: string }>().preview === "1"; }
-const photo = (room: Room) => photos[room.id as keyof typeof photos] ?? photos.sunny;
+function RoomPhoto({ room, style }: { room: Room; style: React.ComponentProps<typeof Image>["style"] }) {
+  return room.photoUrl ? <Image source={{ uri: room.photoUrl }} style={style} /> :
+    <View style={[style, { backgroundColor: colors.blush, alignItems: "center", justifyContent: "center" }]}><Feather name="home" size={24} color={green} /></View>;
+}
 
 function HouseMark({ tint = green }: { tint?: string }) {
   return <View style={styles.houseMark}><Feather name="home" size={25} color={tint} /><View style={styles.houseWindow} /></View>;
@@ -85,14 +82,19 @@ function Line({ label, value, icon, terracotta = false }: { label: string; value
 function NegotiableTerm({ label, value, icon }: { label: string; value: string; icon: keyof typeof Feather.glyphMap }) {
   return <View style={styles.termLine}><Feather name={icon} size={18} color={dark} /><Text style={styles.termLabel}>{label}</Text><Text style={styles.termValue}>{value}</Text><Text style={styles.negotiable}>Negotiable</Text></View>;
 }
-function RoomSummary({ room, booking = false }: { room: Room; booking?: boolean }) {
-  return <View style={styles.summary}><Image source={photo(room)} style={styles.summaryPhoto} /><View style={styles.summaryBody}><Text style={styles.summaryName}>{room.name}</Text><Text style={styles.summarySmall}>⌖  {room.area}</Text><Text style={styles.summarySmall}>{booking ? "▢  Booking BK-001" : "▤  Listed rent"}</Text>{!booking && <Pill greenish>{peso(room.rent)} / month</Pill>}</View></View>;
+function RoomSummary({ room, bookingId }: { room: Room; bookingId?: string }) {
+  return <View style={styles.summary}><RoomPhoto room={room} style={styles.summaryPhoto} /><View style={styles.summaryBody}>
+    <Text style={styles.summaryName}>{room.name}</Text><Text style={styles.summarySmall}>{room.area}</Text>
+    {bookingId ? <Text style={styles.summarySmall}>Booking {bookingId}</Text> : <Pill greenish>{peso(room.rent)} / month</Pill>}
+  </View></View>;
 }
-function Terms({ rent = 3300, deposit = 3300, includeLease = true, includeMove = true }: { rent?: number; deposit?: number; includeLease?: boolean; includeMove?: boolean }) {
-  return <><Line icon="database" label="Monthly rent" value={peso(rent)} /><Line icon="shield" label="Security deposit" value={peso(deposit)} />{includeLease && <Line icon="calendar" label="Lease duration" value="6 months" />}{includeMove && <Line icon="calendar" label="Move-in" value="Dec 1, 2026" />}<Line icon="droplet" label="Inclusions" value="Wi-Fi + water" /></>;
+function Terms({ terms }: { terms: RentalTerms }) {
+  return <><Line icon="database" label="Monthly rent" value={peso(terms.rent)} /><Line icon="shield" label="Security deposit" value={peso(terms.deposit)} />
+    <Line icon="calendar" label="Lease" value={terms.leaseMonths + " months"} /><Line icon="calendar" label="Move-in" value={terms.moveIn} />
+    <Line icon="droplet" label="Inclusions" value={terms.inclusions.join(" + ") || "None"} /></>;
 }
 function MatchCard({ room, rank, onPress }: { room: Room; rank: number; onPress: () => void }) {
-  return <Card style={styles.matchCard}><Image source={photo(room)} style={styles.matchPhoto} /><View style={styles.rank}><Text style={styles.rankText}>#{rank} match</Text></View><View style={styles.matchBody}>
+  return <Card style={styles.matchCard}><RoomPhoto room={room} style={styles.matchPhoto} /><View style={styles.rank}><Text style={styles.rankText}>#{rank} match</Text></View><View style={styles.matchBody}>
     <View style={styles.matchRow}><Text style={styles.matchName}>{room.name}</Text><Text style={styles.matchRent}>{peso(room.rent)}<Text style={styles.perMonth}> / month</Text></Text></View>
     <Text style={styles.location}>⌖  {room.area}</Text><View style={styles.matchChips}><Chip label={room.type} icon="home" /><Chip label={room.amenities[0] ?? "Room"} icon="wifi" /></View>
     <View style={styles.matchRow}><Text style={styles.available}>▢  Available {room.available}</Text><Pressable accessibilityRole="button" onPress={onPress} style={styles.smallAction}><Text style={styles.smallActionText}>View details →</Text></Pressable></View>
@@ -105,157 +107,192 @@ export function Requirements() {
   return <Page><Header back={false} /><Pill>Step 1 of 2 · Room requirements</Pill><Title subtitle="Tell your agent what matters to you.">Find your next room</Title>
     <Card><Input label="Area" value={r.area} onChangeText={area => update({ area })} menu choices={["Dapitan City", "Dipolog City"]} /><Input label="Room type" value={r.type} onChangeText={type => update({ type })} menu choices={["Private room", "Shared room", "Studio"]} />
       <Two><Input label="Preferred rent" value={r.min} onChangeText={min => update({ min })} numeric suffix="/ month" /><Input label="Maximum rent" value={r.max} onChangeText={max => update({ max })} numeric suffix="/ month" /></Two>
-      <Two><Input label="Move-in date" value={r.date} onChangeText={date => update({ date })} /><Input label="Lease duration" value={r.months + " months"} onChangeText={v => update({ months: v.replace(/\D/g, "") })} menu choices={["6 months", "12 months"]} /></Two>
+      <Two><Input label="Move-in date" value={r.date} onChangeText={date => update({ date })} /><Input label="Lease duration" value={r.months ? r.months + " months" : ""} onChangeText={v => update({ months: v.replace(/\D/g, "") })} menu choices={["6 months", "12 months"]} /></Two>
       <View style={styles.rule} /><Text style={styles.sectionTitle}>Inclusions</Text><Text style={styles.muted}>Choose required inclusions.</Text><View style={styles.chips}>{[["Wi-Fi","wifi"],["Water","droplet"],["Electricity","zap"]].map(([label,icon]) => <Chip key={label} label={label} icon={icon as keyof typeof Feather.glyphMap} active={r.amenities.includes(label)} onPress={() => toggle(label)} />)}</View>
-    </Card><Info>Next: set deposit limits, priorities and your negotiation deadline.</Info>{!!error && <Text style={styles.error}>{error}</Text>}<Action title="Continue to preferences" onPress={() => { if (!r.area || !r.type || !r.date || Number(r.max) < Number(r.min)) { setError("Check your room requirements."); return; } go("preferences"); }} />
+    </Card><Info>Next: set deposit limits, priorities and your negotiation deadline.</Info>{!!error && <Text style={styles.error}>{error}</Text>}<Action title="Continue to preferences" onPress={() => { if (!r.area || !r.type || !r.date || !r.months || !r.min.trim() || !r.max.trim() || !Number.isFinite(Number(r.min)) || !Number.isFinite(Number(r.max)) || Number(r.max) < Number(r.min)) { setError("Check your room requirements."); return; } go("preferences"); }} />
   </Page>;
 }
 function Preferences() {
   const { requirements: r, update } = useRenter(); const [error, setError] = useState("");
   return <Page><Header /><Title>Your preferences</Title><Pill>Step 2 of 2 · Limits & priorities</Pill><Text style={styles.subtitle}>Set the boundaries for your agent.</Text>
     <Card><Text style={styles.sectionTitle}>Acceptable terms</Text><Input label="Maximum deposit" value={r.depositLimit} onChangeText={depositLimit => update({ depositLimit })} numeric />
-      <Two><Input label="Minimum lease" value={r.minLease + " months"} onChangeText={v => update({ minLease: v.replace(/\D/g, "") })} menu choices={["3 months","6 months","12 months"]} /><Input label="Maximum lease" value={r.maxLease + " months"} onChangeText={v => update({ maxLease: v.replace(/\D/g, "") })} menu choices={["6 months","12 months"]} /></Two>
-      <Input label="Move-in window" value={r.moveWindow} onChangeText={moveWindow => update({ moveWindow })} menu choices={["Dec 1–7, 2026","Dec 8–14, 2026"]} />
+      <Two><Input label="Minimum lease" value={r.minLease ? r.minLease + " months" : ""} onChangeText={v => update({ minLease: v.replace(/\D/g, "") })} menu choices={["3 months","6 months","12 months"]} /><Input label="Maximum lease" value={r.maxLease ? r.maxLease + " months" : ""} onChangeText={v => update({ maxLease: v.replace(/\D/g, "") })} menu choices={["6 months","12 months"]} /></Two>
+      <Input label="Move-in window" value={r.moveWindow} onChangeText={moveWindow => update({ moveWindow })} />
     </Card><Card><Text style={styles.sectionTitle}>What matters most?</Text><Text style={styles.muted}>Priority weights total 100%.</Text>
       {Object.entries(r.priorities).map(([name, weight]) => <View key={name} style={styles.priority}><Text style={styles.priorityLabel}>{name}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Decrease ${name}`} onPress={() => { const p = { ...r.priorities }; const other = Object.keys(p).find(k => k !== name)!; if (weight >= 5) { p[name] -= 5; p[other] += 5; update({ priorities: p }); } }} style={styles.weightButton}><Text style={styles.weight}>−</Text></Pressable><View style={styles.track}><View style={[styles.trackFill,{ width: `${weight}%` }]} /></View><Text style={styles.weight}>{weight}%</Text><Pressable accessibilityRole="button" accessibilityLabel={`Increase ${name}`} onPress={() => { const p = { ...r.priorities }; const other = Object.keys(p).find(k => k !== name && p[k] >= 5); if (other && weight <= 95) { p[name] += 5; p[other] -= 5; update({ priorities: p }); } }} style={styles.weightButton}><Text style={styles.weight}>+</Text></Pressable></View>)}
     </Card><Card><Text style={styles.sectionTitle}>Negotiation time limit</Text><Input label="" value={r.timeLimit} onChangeText={timeLimit => update({ timeLimit })} menu choices={["5 minutes","10 minutes","15 minutes"]} /><Text style={styles.muted}>Starts when negotiation begins.</Text></Card>
-    <Info>Your limits stay private to your agent.</Info>{!!error && <Text style={styles.error}>{error}</Text>}<Action title="Find matching rooms" onPress={() => { if (Number(r.depositLimit) < 0 || Object.values(r.priorities).reduce((a,b) => a+b,0) !== 100) { setError("Check your limits and priority weights."); return; } go("results"); }} />
+    <Info>Your limits stay private to your agent.</Info>{!!error && <Text style={styles.error}>{error}</Text>}<Action title="Find matching rooms" onPress={() => { if (!r.depositLimit.trim() || !Number.isFinite(Number(r.depositLimit)) || Number(r.depositLimit) < 0 || !r.minLease || !r.maxLease || Number(r.minLease) > Number(r.maxLease) || !r.moveWindow.trim() || !r.timeLimit || Object.values(r.priorities).reduce((a,b) => a+b,0) !== 100) { setError("Check your limits and priority weights."); return; } go("results"); }} />
   </Page>;
 }
-function Results() {
-  const { exclude } = useLocalSearchParams<{ exclude?: string }>();
-  const { requirements: r, select } = useRenter(); const eligible = rooms.filter(room => room.rent >= Number(r.min) && room.rent <= Number(r.max) && room.deposit <= Number(r.depositLimit) && room.type === r.type && room.area.toLowerCase().includes(r.area.trim().toLowerCase()) && r.amenities.every(item => room.amenities.includes(item)));
-  if (!eligible.some(room => room.id !== exclude)) return <AlternateOutcome outcome="no-matches" />;
-  return <Page><View style={styles.simpleHeader}><Pressable onPress={() => router.back()}><Feather name="arrow-left" size={25} color={dark}/></Pressable><View><Title subtitle="Sample rooms matching your limits">Your matches</Title></View></View>
-    <View style={styles.searchSummary}><HouseMark /><View style={{ flex: 1 }}><Text style={styles.searchMain}>{r.area} · {r.type}</Text><Text style={styles.searchSub}>Up to {peso(Number(r.max))} / month</Text></View><Pressable onPress={() => router.navigate("/renter" as Href)}><Text style={styles.edit}>Edit</Text></Pressable></View>
-    <Text style={styles.resultsCount}>{eligible.filter(room => room.id !== exclude).length} eligible rooms</Text>{eligible.filter(room => room.id !== exclude).map((room, i) => <MatchCard key={room.id} room={room} rank={i+1} onPress={() => { select(room); go("room"); }} />)}
-    {exclude && <Info>Sample availability refreshed. The conflicting room is excluded from these results.</Info>}
-    <Action title="Preview: No matching rooms" outline onPress={() => preview("no-matches")} />
-    {eligible.length === 0 && <><Info>No matching rooms. Edit your search to try again.</Info><Action title="Edit search criteria" onPress={() => router.navigate("/renter" as Href)} /></>}
-  </Page>;
-}
-function Details() {
-  const { selected } = useRenter();
-  return <Page><Header back={false} /><View style={styles.heroWrap}><Image source={photo(selected)} style={styles.hero} /><Pressable style={styles.heroBack} onPress={() => router.back()}><Feather name="arrow-left" size={25} color={dark} /></Pressable></View>
-    <Text style={styles.roomTitle}>{selected.name}</Text><View style={styles.matchRow}><Text style={styles.location}>⌖  {selected.area}</Text><Text style={styles.roomPrice}>{peso(selected.rent)}<Text style={styles.perMonth}> / month</Text></Text></View><View style={styles.chips}><Chip label={`Available ${selected.available}`} icon="calendar" /></View>
-    <Card><Text style={styles.sectionTitle}>Rental terms</Text><NegotiableTerm icon="database" label="Monthly rent" value={peso(selected.rent)} /><NegotiableTerm icon="shield" label="Security deposit" value={peso(selected.deposit)} /><NegotiableTerm icon="calendar" label="Lease duration" value="6–12 months" /><NegotiableTerm icon="log-in" label="Move-in date" value="From Dec 1" /></Card>
-    <Text style={styles.sectionTitleOutside}>Inclusions</Text><View style={styles.chips}>{selected.amenities.map(item => <Chip key={item} label={item} icon={item === "Wi-Fi" ? "wifi" : item === "Water" ? "droplet" : "check"} />)}</View>
-    <Text style={styles.sectionTitleOutside}>House rules</Text><Text style={styles.ruleText}>⊘  No smoking indoors</Text><Text style={styles.ruleText}>☾  Quiet hours after 10 PM</Text><Info>Rooms are not held during negotiation.</Info><Action title="Start negotiation" onPress={() => go("review")} />
-  </Page>;
-}
-function Review() {
-  const { selected, requirements: r, startNegotiation } = useRenter();
-  return <Page><Header /><Title subtitle="Review your room and agent instructions.">Ready to negotiate?</Title><Card><RoomSummary room={selected} /></Card>
-    <Card><Text style={styles.sectionTitle}>Your preferences</Text><Line icon="database" label="Preferred rent" value={peso(Number(r.min)) + " / month"} /><Line icon="database" label="Maximum rent" value={peso(Number(r.max)) + " / month"} /><Line icon="shield" label="Maximum deposit" value={peso(Number(r.depositLimit))} /><Line icon="calendar" label="Lease range" value={r.minLease + "–" + r.maxLease + " months"} /><Line icon="calendar" label="Move-in window" value={r.moveWindow} /><Line icon="droplet" label="Required inclusions" value={r.amenities.join(" + ")} /><Line icon="clock" label="Time limit" value={r.timeLimit} /></Card>
-    <Info icon="lock">Your private limits are not shared with the provider.</Info><Info>Your agent will exchange offers automatically. The room is not held while negotiating.</Info><Action title="Start negotiation" onPress={() => { startNegotiation(); go("negotiation"); }} /><Pressable onPress={() => router.back()} style={styles.textAction}><Text style={styles.edit}>Go back</Text></Pressable>
-  </Page>;
-}
-const offers = [
-  ["Renter Agent · Offer", "₱3,000 rent · ₱3,000 deposit"],
-  ["Provider Agent · Counter", "₱3,400 rent · ₱3,400 deposit"],
-  ["Renter Agent · Counter", "₱3,200 rent · ₱3,200 deposit"],
-  ["Provider Agent · Counter", "₱3,300 rent · ₱3,300 deposit"],
-];
-function Negotiation() {
-  const { selected: currentRoom, negotiation, startValidation } = useRenter();
-  const demo = useDemoPreview();
-  const selected = demo ? rooms[0] : currentRoom;
-  return <Page selected="negotiations"><View style={styles.simpleHeader}><Pressable onPress={() => router.back()}><Feather name="arrow-left" size={25} color={dark}/></Pressable><View style={{ flex: 1 }}><Title subtitle={selected.name + " · " + selected.area}>Negotiation</Title></View><Pill>Session N-001</Pill></View>
-    <View style={styles.agentBox}><MaterialCommunityIcons name="handshake-outline" size={39} color={green} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>Negotiation preview</Text><Text style={styles.muted}>Sample offers · Backend connection pending</Text></View></View>
-    <Progress active={0} /><Card><Text style={styles.sectionTitle}>Latest offer</Text><Pill>Provider Agent · Counteroffer</Pill><Line label="Monthly rent" value="₱3,300" terracotta /><Line label="Deposit" value="₱3,300" terracotta /><Line label="Lease" value="6 months" /><Line label="Move-in" value="Dec 1, 2026" /><Line label="Inclusions" value="Wi-Fi + water" /></Card>
-    <Text style={styles.sectionTitleOutside}>Offer history</Text>{offers.map(([name, value], i) => <View key={i} style={styles.offer}><View style={[styles.offerDot,i === 3 && { borderColor: rust }]} /><View style={[styles.offerCard,i === 3 && { backgroundColor: "#F1E8E2" }]}><Text style={styles.offerName}>{name}</Text><Text style={styles.offerValue}>{value}</Text></View></View>)}
-    <Text style={styles.processing}>◌  Sample offer history</Text><Info>These offers are illustrative. Your agents will handle real offers when connected to the backend.</Info>{(demo || negotiation === "active") && <Action title="Preview: Agreement reached" onPress={() => { if (demo) preview("agreement"); else { startValidation(); go("agreement"); } }} />}
-  </Page>;
-}
-function Progress({ active }: { active: number }) {
-  return <View style={styles.progress}>{["Negotiating","Validating","Outcome"].map((step,i) => <View key={step} style={styles.progressItem}><View style={[styles.progressCircle,i <= active && styles.progressOn]}>{i < active && <Feather name="check" size={15} color="white" />}</View><Text style={[styles.progressText,i === active && { color: "#19402D", fontWeight: "700" }]}>{step}</Text></View>)}</View>;
-}
-function Agreement() {
-  const { selected: currentRoom, confirm } = useRenter();
-  const demo = useDemoPreview();
-  const selected = demo ? rooms[0] : currentRoom;
-  return <Page selected="negotiations"><Header /><Title subtitle={selected.name + " · Session N-001"}>Negotiation progress</Title><View style={styles.centerBadge}><MaterialCommunityIcons name="handshake-outline" size={65} color={green} /></View>
-    <Text style={styles.outcomeTitle}>Agreement reached</Text><Text style={styles.outcomeSub}>Your booking is not confirmed yet.</Text><Progress active={1} /><RoomSummary room={selected} booking />
-    <Card><Text style={styles.sectionTitle}>Sample agreed terms</Text><Terms /></Card><Card><Text style={styles.sectionTitle}>Final checks · preview</Text><Line icon="circle" label="Terms validation" value="Pending" /><Line icon="loader" label="Current availability" value="Pending" terracotta /><Line icon="circle" label="Save booking" value="Pending" /></Card>
-    <Info>Confirmation appears only after all checks pass and the booking is saved.</Info><Text style={styles.centerNote}>Sample validation state · No checks are running.</Text><Action title="Preview: Validation passed" onPress={() => { if (demo) preview("confirmed"); else { confirm(); go("confirmed"); } }} /><Action title="Back to negotiations" outline onPress={() => go("history")} />
-  </Page>;
-}
-function Confirmed() {
-  const { selected: currentRoom, booking } = useRenter(); const next = () => go("booking");
-  const demo = useDemoPreview();
-  const selected = demo ? rooms[0] : currentRoom;
-  if (!booking && !demo) return <Booking />;
-  return <Page selected="bookings"><View style={styles.simpleHeader}><Pressable onPress={() => router.back()}><Feather name="arrow-left" size={25} color={dark}/></Pressable><Text style={styles.headerTitle}>Booking outcome</Text></View><View style={styles.successCircle}><Feather name="check" size={53} color="white" /></View>
-    <Text style={styles.outcomeTitle}>Booking confirmed</Text><Text style={styles.outcomeSub}>Sample outcome · No real reservation was saved.</Text><View style={styles.centerBadge}><Pill>O5 · Preview confirmed</Pill></View>
-    <Card><RoomSummary room={selected} booking /><View style={styles.termsBanner}><Text style={styles.sectionTitle}>Sample agreed rental terms</Text></View><Terms /><Info>Preview confirmation · No real booking was saved.</Info></Card>
-    <Card><Text style={styles.check}>✓  Terms validated</Text><Text style={styles.check}>✓  Availability checked</Text><Text style={styles.check}>✓  Booking recorded</Text></Card>
-    <Action title="View booking details" onPress={demo ? () => preview("booking") : next} /><Action title="View negotiation history" outline onPress={() => go("history")} />
-  </Page>;
-}
-function Booking() {
-  const { selected: currentRoom, booking } = useRenter();
-  const demo = useDemoPreview();
-  const selected = demo ? rooms[0] : currentRoom;
-  if (!booking && !demo) return <Page selected="bookings"><Header /><Title subtitle="Confirmed reservations will appear here.">Bookings</Title><Card><Text style={styles.sectionTitle}>Sample confirmed booking</Text><RoomSummary room={rooms[0]} booking /><Pill greenish>O5 · Preview outcome</Pill><Text style={styles.muted}>Explore the prototype outcome without creating a reservation.</Text><Action title="View booking outcome" onPress={() => preview("confirmed")} /><Action title="View booking details" outline onPress={() => preview("booking")} /></Card><Info>Demo content only · No booking has been saved.</Info><Action title="Find a room" outline onPress={() => router.navigate("/renter" as Href)} /></Page>;
-  return <Page selected="bookings"><Header /><Title>Booking details</Title><Pill greenish>Confirmed · O5</Pill><RoomSummary room={selected} booking />
-    <Card><Text style={styles.sectionTitle}>Your stay</Text><Line icon="calendar" label="Move-in" value="Dec 1, 2026" /><Line icon="calendar" label="Last occupied day" value="May 31, 2027" /><Line icon="calendar" label="Lease duration" value="6 months" /></Card>
-    <Card><Text style={styles.sectionTitle}>Final rental terms</Text><Terms includeLease={false} includeMove={false} /></Card><Info><Text style={{ fontWeight: "700" }}>House rules{"\n"}</Text>No smoking indoors{"\n"}Quiet hours after 10 PM</Info>
-    <Text style={styles.centerNote}>Preview booking · Sample confirmation</Text><Action title="View negotiation history" outline onPress={() => go("history")} />
-  </Page>;
-}
-function History() {
-  const [filter, setFilter] = useState<"Active" | "Finished">("Active");
-  const { selected, booking, negotiation } = useRenter();
-  return <Page selected="negotiations"><Header role /><Title subtitle="Follow your agent’s offers and outcomes.">Your negotiations</Title><View style={styles.centerBadge}><MaterialCommunityIcons name="home-switch-outline" size={72} color={rust} /></View>
-    <AlternatePreviews />
-    <View style={styles.segment}>{(["Active","Finished"] as const).map(name => <Pressable key={name} onPress={() => setFilter(name)} style={[styles.segmentOption,filter === name && styles.segmentOn]}><Text style={[styles.segmentText,filter === name && { color: "white" }]}>{name}</Text></Pressable>)}</View>
-    {filter === "Active" && negotiation !== "idle" && !booking ? <Card><RoomSummary room={selected} /><Pill>Negotiation in progress · preview</Pill><Action title="View negotiation" onPress={() => go(negotiation === "validating" ? "agreement" : "negotiation")} /></Card> : filter === "Finished" && booking ? <Card><RoomSummary room={selected} booking /><Pill greenish>Booking confirmed · preview</Pill><Line icon="database" label="Agreed rent" value="₱3,300 / month" /><Line icon="calendar" label="Lease" value="6 months" /><Action title="View booking" onPress={() => go("booking")} /></Card> : <Card><Text style={styles.sectionTitle}>No {filter.toLowerCase()} negotiations yet</Text><Text style={styles.muted}>Choose a room from search to begin your own preview flow.</Text><Action title="Find a room" onPress={() => router.navigate("/renter" as Href)} /></Card>}
-    <Card><Text style={styles.sectionTitle}>Sample {filter.toLowerCase()} flow</Text><RoomSummary room={rooms[0]} /><Pill>{filter === "Active" ? "R6 · Negotiating" : "R7 · Agreement reached"}</Pill><Text style={styles.muted}>Demo data for exploring the Figma success path.</Text><Action title={filter === "Active" ? "View negotiation preview" : "View agreement preview"} onPress={() => preview(filter === "Active" ? "negotiation" : "agreement")} />{filter === "Finished" && <Action title="View booking outcome preview" outline onPress={() => preview("confirmed")} />}</Card>
-  </Page>;
-}
-const screens: Record<string, () => React.JSX.Element> = { preferences: Preferences, results: Results, room: Details, review: Review, negotiation: Negotiation, agreement: Agreement, confirmed: Confirmed, booking: Booking, history: History };
-export function RenterStage({ stage }: { stage?: string }) {
-  if (stage && stage in alternateOutcomes) return <AlternateOutcome outcome={stage as AlternateOutcomeKey} />;
-  return <StandardRenterStage stage={stage} />;
-}
-function StandardRenterStage({ stage }: { stage?: string }) {
-  const Component = stage ? screens[stage] : undefined;
-  const { negotiation, booking } = useRenter();
-  const demo = useDemoPreview();
-  if (!demo && ((stage === "confirmed" && !booking) || ((stage === "agreement" || stage === "negotiation") && negotiation === "idle"))) return <Page><Header /><Title>Nothing to show yet</Title><Info>Start from a room to follow the preview flow.</Info><Action title="Find a room" onPress={() => router.replace("/renter" as Href)} /></Page>;
-  return Component ? <Component /> : <Page><Header /><Title>Screen unavailable</Title><Action title="Return to search" onPress={() => router.replace("/renter" as Href)} /></Page>;
+function FindRoom() {
+  return <Action title="Find a room" outline onPress={() => router.navigate("/renter")} />;
 }
 
-const alternateOutcomes = {
-  "no-matches": { code: "O1", title: "No matching rooms", heading: "Search results", icon: "search", reason: "No rooms meet all your required conditions.", action: "Edit search criteria", target: "search" },
-  "no-agreement": { code: "O2", title: "No agreement reached", heading: "Negotiation outcome", icon: "clock", reason: "The negotiation deadline was reached before an offer was accepted.", action: "Choose another room", target: "results" },
-  "validation-failed": { code: "O3", title: "Booking not confirmed", heading: "Booking outcome", icon: "shield", reason: "An agreement was reached, but the terms were not accepted at the final validation check.", action: "Choose another room", target: "results" },
-  "booking-conflict": { code: "O4", title: "Room booked by another request", heading: "Booking outcome", icon: "calendar", reason: "Another booking was saved first for the same room and dates.", action: "Refresh room results", target: "results" },
-} as const;
-type AlternateOutcomeKey = keyof typeof alternateOutcomes;
-function AlternatePreviews() {
-  return <Card><Text style={styles.sectionTitle}>Alternate outcome previews</Text><Text style={styles.muted}>Explore each branch independently. Demo outcomes do not change your booking.</Text>{(Object.keys(alternateOutcomes) as AlternateOutcomeKey[]).map(key => <Action key={key} title={`${alternateOutcomes[key].code} · ${alternateOutcomes[key].title}`} outline onPress={() => preview(key)} />)}</Card>;
+function RequestStatus({ error, loading, retry }: { error: string; loading: boolean; retry: () => void }) {
+  if (loading) return <Info>Loading…</Info>;
+  return error ? <><Info>{error}</Info><Action title="Retry" outline onPress={retry} /></> : null;
 }
-function AlternateOutcome({ outcome }: { outcome: AlternateOutcomeKey }) {
-  const item = alternateOutcomes[outcome];
-  const { requirements: r, selected: current } = useRenter();
-  const demo = useDemoPreview();
-  const room = demo ? rooms[0] : current;
-  const noMatch = outcome === "no-matches";
-  const noAgreement = outcome === "no-agreement";
-  return <Page selected={noMatch ? "home" : noAgreement ? "negotiations" : "bookings"}>
-    <Header /><Title>{item.heading}</Title>
-    <View style={styles.centerBadge}><Feather name={item.icon} size={60} color={rust} /></View>
-    <Text accessibilityRole="header" style={styles.outcomeTitle}>{item.title}</Text>
-    <View style={styles.centerBadge}><Pill>{item.code} · {demo ? "Sample outcome" : "No eligible rooms"}</Pill></View>
-    <Text style={styles.outcomeSub}>{item.reason}</Text>
-    {noMatch ? <Card><Text style={styles.sectionTitle}>Your search</Text><Line label="Area" value={r.area} /><Line label="Room type" value={r.type} /><Line label="Maximum rent" value={`${peso(Number(r.max))} / month`} /><Line label="Move-in" value={r.date} /><Line label="Required inclusions" value={r.amenities.join(" + ") || "None"} /></Card> : <Card><RoomSummary room={room} />{noAgreement ? <><Line label="Final status" value="No agreement" /><Line label="Reason" value="Deadline reached" /><Line label="Booking" value="Not created" /></> : <><Text style={styles.sectionTitle}>Agreed terms · sample</Text><Terms /><Line label="Booking status" value="Not created" /></>}</Card>}
-    <Info>{noMatch ? "Try adjusting your budget, dates, or required inclusions." : noAgreement ? "No booking was created. Choose another room or update your preferences." : outcome === "validation-failed" ? "No booking was created. Review the terms and choose another room." : "The final booking check prevented a duplicate reservation. Refresh the results to check current availability."}</Info>
-    <Action title={item.action} onPress={() => item.target === "search" ? router.navigate("/renter" as Href) : router.replace(`/renter/results${outcome === "booking-conflict" && demo ? "?exclude=sunny" : ""}` as Href)} />
-    {!noMatch && <Action title="View offer history" outline onPress={() => preview("negotiation")} />}
-    <Action title={noMatch ? "Back to search" : "View negotiation history"} outline onPress={() => noMatch ? router.navigate("/renter" as Href) : router.navigate("/renter/history" as Href)} />
-    {demo && <Text style={styles.centerNote}>Frontend preview · No real request was submitted.</Text>}
+
+function Results() {
+  const { requirements, select } = useRenter();
+  const load = useCallback(() => renterService.match(requirements), [requirements]);
+  const result = useBackendRead(load);
+  if (!result.loading && !result.error && result.data?.length === 0) return <OutcomeScreen outcome="no-matches" />;
+  return <Page><Header /><Title>Your matches</Title>
+    <RequestStatus error={result.error} loading={result.loading} retry={result.reload} />
+    {!result.loading && !result.error && result.data?.map((room, index) =>
+      <MatchCard key={room.id} room={room} rank={index + 1} onPress={() => { select(room); go("room"); }} />
+    )}
+    <FindRoom />
   </Page>;
+}
+
+function Details({ room }: { room: Room }) {
+  return <Page><Header /><Title subtitle={room.area}>{room.name}</Title>
+    <RoomPhoto room={room} style={styles.hero} />
+    <Card><Text style={styles.sectionTitle}>Rental terms</Text>
+      <NegotiableTerm icon="database" label="Monthly rent" value={peso(room.rent)} />
+      <NegotiableTerm icon="shield" label="Security deposit" value={peso(room.deposit)} />
+      {room.lease && <Line icon="calendar" label="Lease duration" value={room.lease} />}
+      {room.available && <Line icon="log-in" label="Available from" value={room.available} />}
+      <Line icon="droplet" label="Inclusions" value={room.amenities.join(" + ") || "None"} />
+    </Card>
+    {!!room.rules?.length && <Card><Text style={styles.sectionTitle}>House rules</Text>{room.rules.map(rule => <Text key={rule} style={styles.ruleText}>{rule}</Text>)}</Card>}
+    <Action title="Review negotiation" onPress={() => go("review")} />
+  </Page>;
+}
+
+function Review({ room }: { room: Room }) {
+  const { requirements, setNegotiation, setOutcome } = useRenter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function start() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await renterService.start(room.id, requirements);
+      setNegotiation(result);
+      if (["no-agreement", "validation-failed", "booking-conflict"].includes(result.status)) {
+        const outcome = result.status as Outcome;
+        setOutcome(outcome);
+        go(outcome);
+      } else go("negotiation");
+    } catch (failure) { setError(messageFor(failure)); }
+    finally { setBusy(false); }
+  }
+  return <Page><Header /><Title subtitle="Review your room and agent instructions.">Ready to negotiate?</Title>
+    <Card><RoomSummary room={room} /></Card>
+    <Card><Text style={styles.sectionTitle}>Your preferences</Text>
+      <Line label="Maximum rent" value={peso(Number(requirements.max))} />
+      <Line label="Maximum deposit" value={peso(Number(requirements.depositLimit))} />
+      <Line label="Move-in window" value={requirements.moveWindow} />
+      <Line label="Time limit" value={requirements.timeLimit} />
+    </Card>
+    <Info icon="lock">Your private limits stay with your agent.</Info>
+    {!!error && <Info>{error}</Info>}
+    <Action title={busy ? "Starting…" : "Start negotiation"} onPress={start} />
+  </Page>;
+}
+
+function Negotiation({ record }: { record: NegotiationRecord }) {
+  const { setBooking, setOutcome } = useRenter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await renterService.confirm(record.id);
+      if ("booking" in result) { setBooking(result.booking); go("confirmed"); }
+      else { setOutcome(result.outcome); go(result.outcome); }
+    } catch (failure) { setError(messageFor(failure)); }
+    finally { setBusy(false); }
+  }
+  return <Page selected="negotiations"><Header /><Title subtitle={record.id}>Negotiation</Title>
+    <Card><RoomSummary room={record.room} /><Pill>{record.status === "agreed" ? "Agreement reached" : record.status}</Pill>
+      {record.terms && <Terms terms={record.terms} />}</Card>
+    <Text style={styles.sectionTitleOutside}>Offer history</Text>
+    {!record.offers.length && <Info>No offers yet.</Info>}
+    {record.offers.map(offer => <Card key={offer.id}><Text style={styles.sectionTitle}>{offer.title}</Text><Terms terms={offer.terms} /></Card>)}
+    {!!error && <Info>{error}</Info>}
+    {record.status === "agreed" && <Action title={busy ? "Confirming…" : "Confirm booking"} onPress={confirm} />}
+  </Page>;
+}
+
+function BookingDetails({ record, confirmed }: { record: BookingRecord; confirmed: boolean }) {
+  return <Page selected="bookings"><Header /><Title>{confirmed ? "Booking confirmed" : "Booking details"}</Title>
+    <Card><RoomSummary room={record.room} bookingId={record.id} /><Terms terms={record.terms} />
+      {record.lastOccupiedDay && <Line label="Last occupied day" value={record.lastOccupiedDay} />}
+    </Card>
+    <Action title="View bookings" outline onPress={() => go("booking")} />
+  </Page>;
+}
+
+function Bookings() {
+  const result = useBackendRead(renterService.listBookings);
+  const { setBooking } = useRenter();
+  return <Page selected="bookings"><Header /><Title subtitle="Confirmed reservations will appear here.">Bookings</Title>
+    <RequestStatus error={result.error} loading={result.loading} retry={result.reload} />
+    {!result.loading && !result.error && result.data?.length === 0 && <Card><Text style={styles.sectionTitle}>No bookings yet</Text></Card>}
+    {!result.loading && !result.error && result.data?.map(record => <Card key={record.id}>
+      <RoomSummary room={record.room} bookingId={record.id} />
+      <Action title="View booking details" outline onPress={() => { setBooking(record); go("booking-details"); }} />
+    </Card>)}
+    <FindRoom />
+  </Page>;
+}
+
+function History() {
+  const result = useBackendRead(renterService.listNegotiations);
+  const [filter, setFilter] = useState<"Active" | "Finished">("Active");
+  const { setNegotiation, setOutcome } = useRenter();
+  const records = result.data?.filter(record => (record.status === "active" || record.status === "agreed") === (filter === "Active"));
+  return <Page selected="negotiations"><Header role /><Title subtitle="Follow your agent’s offers and outcomes.">Your negotiations</Title>
+    <View style={styles.segment}>{(["Active", "Finished"] as const).map(name => <Pressable key={name} onPress={() => setFilter(name)} style={[styles.segmentOption, filter === name && styles.segmentOn]}><Text style={[styles.segmentText, filter === name && { color: "white" }]}>{name}</Text></Pressable>)}</View>
+    <RequestStatus error={result.error} loading={result.loading} retry={result.reload} />
+    {!result.loading && !result.error && records?.length === 0 && <Card><Text style={styles.sectionTitle}>No {filter.toLowerCase()} negotiations yet</Text></Card>}
+    {!result.loading && !result.error && records?.map(record => <Card key={record.id}><RoomSummary room={record.room} />
+      <Action title="View negotiation" outline onPress={() => {
+        setNegotiation(record);
+        if (record.status === "no-agreement" || record.status === "validation-failed" || record.status === "booking-conflict") {
+          setOutcome(record.status); go(record.status);
+        } else go("negotiation");
+      }} />
+    </Card>)}
+    <FindRoom />
+  </Page>;
+}
+
+const outcomeCopy: Record<Outcome, { title: string; detail: string }> = {
+  "no-matches": { title: "No matching rooms", detail: "No rooms meet your search requirements." },
+  "no-agreement": { title: "No agreement reached", detail: "The agents did not agree on rental terms." },
+  "validation-failed": { title: "Booking not confirmed", detail: "The rental terms did not pass final validation." },
+  "booking-conflict": { title: "Room no longer available", detail: "Another reservation overlaps the requested dates." },
+};
+function OutcomeScreen({ outcome }: { outcome: Outcome }) {
+  const { negotiation } = useRenter();
+  const { title, detail } = outcomeCopy[outcome];
+  return <Page selected={outcome === "no-matches" ? "home" : "negotiations"}><Header /><Title>{title}</Title>
+    <Info>{detail}</Info>
+    {outcome !== "no-matches" && negotiation && <Card><RoomSummary room={negotiation.room} /></Card>}
+    <FindRoom />
+  </Page>;
+}
+
+export function RenterStage({ stage }: { stage?: string }) {
+  const { selected, negotiation, booking, outcome } = useRenter();
+  if (stage === "preferences") return <Preferences />;
+  if (stage === "results") return <Results />;
+  if (stage === "booking") return <Bookings />;
+  if (stage === "history") return <History />;
+  if (stage === "room" && selected) return <Details room={selected} />;
+  if (stage === "review" && selected) return <Review room={selected} />;
+  if ((stage === "negotiation" || stage === "agreement") && negotiation) return <Negotiation record={negotiation} />;
+  if ((stage === "confirmed" || stage === "booking-details") && booking) return <BookingDetails record={booking} confirmed={stage === "confirmed"} />;
+  if (outcome && stage === outcome) return <OutcomeScreen outcome={outcome} />;
+  return <Page><Header /><Title>Nothing to show yet</Title><FindRoom /></Page>;
 }
 
 const styles = StyleSheet.create({

@@ -10,14 +10,15 @@ import {
   TextAction,
   s,
 } from "@/components/access/ui";
-import { usePreviewSession } from "@/features/access/preview-session";
+import { useSession } from "@/features/access/session";
 import { useNotificationPermission } from "@/features/access/use-notifications";
 import { colors } from "@/constants/colors";
 
 export default function NotificationScreen() {
-  const { user } = usePreviewSession();
+  const { user } = useSession();
   const permission = useNotificationPermission();
   if (!user) return <Redirect href="/auth/login" />;
+  if (user.role === "admin") return <Redirect href="/admin" />;
   return (
     <Screen>
       <Brand />
