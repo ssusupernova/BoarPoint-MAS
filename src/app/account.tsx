@@ -10,17 +10,18 @@ import {
   Screen,
   s,
 } from "@/components/access/ui";
-import { usePreviewSession } from "@/features/access/preview-session";
+import { useSession } from "@/features/access/session";
 import { useNotificationPermission } from "@/features/access/use-notifications";
 import { colors } from "@/constants/colors";
-import { useRenter } from "@/features/renter/state";
 import { RenterTabs } from "@/features/renter/screens";
 
 import { ProviderTabs } from "@/features/provider/screens";
+import { useRenter } from "@/features/renter/state";
 import { useProvider } from "@/features/provider/state";
+import { messageFor } from "@/features/backend/connection";
 
 export default function AccountScreen() {
-  const session = usePreviewSession();
+  const session = useSession();
   const renter = useRenter();
   const provider = useProvider();
   const permission = useNotificationPermission();
@@ -28,6 +29,7 @@ export default function AccountScreen() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   if (!session.user) return <Redirect href="/auth/login" />;
   const { email, role } = session.user;
+  if (role === "admin") return <Redirect href="/admin" />;
   return (
     <Screen
       footer={
@@ -49,7 +51,7 @@ export default function AccountScreen() {
       <View style={s.card}>
         <Feather name="user" size={36} color={colors.evergreen} />
         <Text style={s.cardTitle}>
-          Demo {role === "provider" ? "Provider" : "Renter"}
+          {role === "provider" ? "Provider" : "Renter"}
         </Text>
         <Text style={s.body}>{email}</Text>
         <Text style={s.badge}>{role}</Text>
@@ -80,21 +82,14 @@ export default function AccountScreen() {
           ? "Private listing limits are visible only to you and authorized agent processing."
           : "Your preferences and negotiation limits are private to your account and authorized agent processing."}
       </Notice>
-      <Notice>
-        Frontend preview session. Push delivery and account authentication will
-        be connected with the backend.
-      </Notice>
-      {role === "provider" && <Button secondary title="View original prototype" onPress={() => router.push("/provider/reference" as Href)} />}
       {confirmLogout ? (
         <View style={s.card}>
-          <Text style={s.cardTitle}>Log out of this preview?</Text>
+          <Text style={s.cardTitle}>Log out?</Text>
           <Button
             title="Log out"
-            onPress={() => {
-              session.logout();
-              renter.reset();
-              provider.reset();
-              router.replace("/auth/login");
+            onPress={async () => {
+              try { await session.logout(); renter.reset(); provider.reset(); router.replace("/auth/login"); }
+              catch (failure) { setError(messageFor(failure)); }
             }}
           />
           <Button
