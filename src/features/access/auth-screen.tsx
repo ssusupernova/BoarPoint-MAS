@@ -42,21 +42,26 @@ const content = {
 export function AuthScreen({ mode }: { mode: Mode }) {
   const session = useSession();
   const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [role, setRole] = useState<RegistrationRole>("renter");
   const [error, setError] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmitted] = useState("");
   const [busy, setBusy] = useState(false);
   const current = content[mode];
   function edit(setter: (value: string) => void, value: string) {
     setter(value);
     setError("");
-    setSubmitted(false);
+    setSubmitted("");
   }
   async function submit() {
     if (busy) return;
     setError("");
+    if (mode === "signup" && !fullName.trim()) {
+      setError("Enter your full name.");
+      return;
+    }
     if (mode !== "reset" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError("Enter a valid email address.");
       return;
@@ -80,12 +85,22 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         router.replace(user.role === "admin" ? "/admin" : "/notifications");
         return;
       }
-      if (mode === "signup") await authService.signUp({ email: email.trim(), password, role });
-      if (mode === "forgot") await authService.resetRequest(email.trim());
-      if (mode === "reset") await authService.updatePassword(password);
+      if (mode === "signup") {
+        const result = await authService.signUp({ email: email.trim(), password, role, fullName: fullName.trim() });
+        setSubmitted(result.confirmationRequired
+          ? "Check your email for confirmation instructions if this address is eligible."
+          : "Registration submitted. You can now try signing in.");
+      }
+      if (mode === "forgot") {
+        await authService.resetRequest(email.trim());
+        setSubmitted("If the address is registered, you’ll receive reset instructions.");
+      }
+      if (mode === "reset") {
+        await authService.updatePassword(password);
+        setSubmitted("Password updated. You can now log in.");
+      }
       setPassword("");
       setConfirmation("");
-      setSubmitted(true);
     } catch (failure) {
       setError(messageFor(failure));
     } finally {
@@ -142,6 +157,10 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           ))}
         </View>
       )}
+      {mode === "signup" && (
+        <Field label="Full name" placeholder="Enter your full name" maxLength={150}
+          value={fullName} onChangeText={(value) => edit(setFullName, value)} />
+      )}
       {mode !== "reset" && (
         <Field
           label="Email address"
@@ -182,13 +201,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         />
       )}
       {!!error && <Notice error>{error}</Notice>}
-      <Button title={busy ? "Please wait…" : current.button} onPress={submit} disabled={busy || submitted} />
-      {submitted && <Notice>{{
-        login: "",
-        signup: "Registration submitted. Follow the instructions sent to your email.",
-        forgot: "If the address is registered, you’ll receive reset instructions.",
-        reset: "Password updated. You can now log in.",
-      }[mode]}</Notice>}
+      <Button title={busy ? "Please wait…" : current.button} onPress={submit} disabled={busy || !!submitted} />
+      {!!submitted && <Notice>{submitted}</Notice>}
       {mode === "login" ? (
         <TextAction
           title="New here? Create an account"
