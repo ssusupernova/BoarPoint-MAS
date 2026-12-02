@@ -195,6 +195,9 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           onPress={() => router.replace("/auth/login")}
         />
       )}
+      {mode === "login" && __DEV__ && (
+        <TextAction title="Open Admin preview" onPress={() => router.push("/admin")} />
+      )}
       <Text style={styles.preview}>
         Frontend preview · Use sample details. Authentication is pending.
       </Text>
