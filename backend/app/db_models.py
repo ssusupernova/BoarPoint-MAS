@@ -31,6 +31,7 @@ class User(Base):
     email = Column(String, nullable=False)
     role = Column(String, nullable=False)
     phone_number = Column(String, nullable=True)
+    profile_photo_url = Column(Text, nullable=True)
     account_status = Column(String, nullable=False,
                             server_default=text("'active'"))
     created_at = Column(DateTime(timezone=True), nullable=False,
@@ -92,6 +93,40 @@ class Room(Base):
                         server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False,
                         server_default=func.now(), onupdate=func.now())
+
+
+class PropertyImage(Base):
+    __tablename__ = "property_images"
+
+    id = Column(UUID(as_uuid=True), primary_key=True,
+                server_default=text("gen_random_uuid()"))
+    property_id = Column(UUID(as_uuid=True),
+                         ForeignKey("properties.id", ondelete="CASCADE"),
+                         nullable=False)
+    image_url = Column(Text, nullable=False)
+    is_primary = Column(Boolean, nullable=False,
+                        server_default=text("false"))
+    display_order = Column(Integer, nullable=False,
+                           server_default=text("0"))
+    created_at = Column(DateTime(timezone=True), nullable=False,
+                        server_default=func.now())
+
+
+class RoomImage(Base):
+    __tablename__ = "room_images"
+
+    id = Column(UUID(as_uuid=True), primary_key=True,
+                server_default=text("gen_random_uuid()"))
+    room_id = Column(UUID(as_uuid=True),
+                     ForeignKey("rooms.id", ondelete="CASCADE"),
+                     nullable=False)
+    image_url = Column(Text, nullable=False)
+    is_primary = Column(Boolean, nullable=False,
+                        server_default=text("false"))
+    display_order = Column(Integer, nullable=False,
+                           server_default=text("0"))
+    created_at = Column(DateTime(timezone=True), nullable=False,
+                        server_default=func.now())
 
 
 # ==========================================

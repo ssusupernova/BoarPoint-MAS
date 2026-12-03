@@ -1,4 +1,4 @@
-import { apiRequest } from "@/features/backend/api";
+import { apiRequest, apiUpload } from "@/features/backend/api";
 import { useBackendRead } from "@/features/backend/connection";
 import { useSession } from "@/features/access/session";
 import {
@@ -211,6 +211,7 @@ type BackendRoom = {
   water_included: boolean;
   electricity_included: boolean;
   is_active: boolean;
+  cover_uri: string | null;
   availability: BackendAvailability[];
   negotiation_preferences: BackendNegotiationPreferences | null;
 };
@@ -322,6 +323,7 @@ function mapListing(property: BackendProperty, room: BackendRoom): Listing {
     address: property.address,
     description: property.description ?? "",
     roomDescription: room.description ?? "",
+    coverUri: room.cover_uri ?? undefined,
     inclusions: [
       room.wifi_included && "Wi-Fi",
       room.water_included && "Water",
@@ -594,7 +596,34 @@ export function ProviderStore({ children }: PropsWithChildren) {
                 property.id,
                 toRoomInput(propertyDraft),
               );
+          let coverUri = draft.coverUri;
+          if (
+            draft.coverUri &&
+            (draft.coverUri.startsWith("file:") ||
+              draft.coverUri.startsWith("content:") ||
+              draft.coverUri.startsWith("blob:"))
+          ) {
+            const suffix = draft.coverUri.split(".").pop()?.toLowerCase();
+            const extension =
+              suffix === "png" ? "png" : suffix === "webp" ? "webp" : "jpg";
+            const formData = new FormData();
+            formData.append("file", {
+              uri: draft.coverUri,
+              name: `room-cover.${extension}`,
+              type: `image/${extension === "jpg" ? "jpeg" : extension}`,
+            } as unknown as Blob);
+            const uploaded = await apiUpload<{
+              images: { image_url: string; is_primary: boolean }[];
+            }>(
+              `/api/images/rooms/${encodeURIComponent(room.id)}`,
+              formData,
+            );
+            coverUri =
+              uploaded.images.find((image) => image.is_primary)?.image_url ??
+              uploaded.images[0]?.image_url;
+          }
           const saved = mapListing(property, room);
+          if (coverUri) saved.coverUri = coverUri;
           result.setData((previous) => [
             ...(previous ?? []).filter((item) => item.id !== saved.id),
             saved,

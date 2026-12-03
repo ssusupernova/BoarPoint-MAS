@@ -47,6 +47,35 @@ export async function apiRequest<T>(
   return result as T;
 }
 
+export async function apiUpload<T>(
+  endpoint: string,
+  formData: FormData,
+): Promise<T> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured.");
+  }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    throw new Error("Could not retrieve your login session.");
+  }
+  const token = data.session?.access_token;
+  if (!token) {
+    throw new Error("Please sign in again to continue.");
+  }
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: formData,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(result?.detail ?? `Upload failed (${response.status}).`);
+  }
+  return result as T;
+}
+
 // Backend response types
 
 type BackendUser = {

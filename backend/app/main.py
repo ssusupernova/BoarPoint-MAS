@@ -1,6 +1,7 @@
 
 from decimal import Decimal
 from datetime import date
+import os
 from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
@@ -19,13 +20,16 @@ from app.agents.negotiation_agent import NegotiationAgent
 from app.agents.booking_agent import BookingAgent
 
 from app.auth import get_current_user, require_admin
+from app.images import router as image_router
 from app.db_models import (
     Booking,
     Negotiation,
     NegotiationOffer,
     Property,
+    PropertyImage,
     ProviderNegotiationPreference,
     Room,
+    RoomImage,
     RoomAvailability,
     User,
 )
@@ -142,6 +146,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(image_router)
 
 
 # =========================================================
@@ -317,7 +323,7 @@ def _get_owned_room(
 
 
 def _property_payload(property_record: Property) -> Dict:
-    return {
+    payload = {
         "id": str(property_record.id),
         "property_name": property_record.property_name,
         "address": property_record.address,
@@ -325,9 +331,23 @@ def _property_payload(property_record: Property) -> Dict:
         "description": property_record.description,
         "verification_status": property_record.verification_status,
     }
+    return payload
 
 
 def _room_payload(db: Session, room: Room) -> Dict:
+    primary_image = (
+        db.query(RoomImage)
+        .filter(RoomImage.room_id == room.id)
+        .order_by(RoomImage.is_primary.desc(), RoomImage.display_order.asc())
+        .first()
+    )
+    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    cover_url = None
+    if primary_image and supabase_url:
+        cover_url = (
+            f"{supabase_url}/storage/v1/object/public/"
+            f"room-photos/{primary_image.image_url}"
+        )
     availability = (
         db.query(RoomAvailability)
         .filter(RoomAvailability.room_id == room.id)
@@ -371,6 +391,7 @@ def _room_payload(db: Session, room: Room) -> Dict:
         "water_included": room.water_included,
         "electricity_included": room.electricity_included,
         "is_active": room.is_active,
+        "cover_uri": cover_url,
         "availability": [
             {
                 "id": str(record.id),

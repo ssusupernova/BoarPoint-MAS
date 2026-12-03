@@ -9,3 +9,4 @@ python-dotenv==1.0.1
 sqlalchemy
 psycopg[binary]
 PyJWT[crypto]==2.10.1
+python-multipart

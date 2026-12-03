@@ -1,5 +1,6 @@
 
 import calendar
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -12,7 +13,8 @@ from app.db_models import (
     Room,
     Property,
     RoomAvailability,
-    Booking
+    Booking,
+    RoomImage,
 )
 from app.agents.renter_agent import RenterAgent
 
@@ -274,6 +276,19 @@ class MatchmakingAgent:
             )
 
             # Step 3: Add eligible room
+            primary_image = (
+                self.db.query(RoomImage)
+                .filter(RoomImage.room_id == room.id)
+                .order_by(RoomImage.is_primary.desc(), RoomImage.display_order.asc())
+                .first()
+            )
+            supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+            photo_url = None
+            if primary_image and supabase_url:
+                photo_url = (
+                    f"{supabase_url}/storage/v1/object/public/"
+                    f"room-photos/{primary_image.image_url}"
+                )
             eligible_rooms.append({
                 "_model_features": {
                     **fit_scores,
@@ -288,6 +303,7 @@ class MatchmakingAgent:
                 "property_name": property_item.property_name,
                 "area": property_item.area,
                 "address": property_item.address,
+                "photo_url": photo_url,
                 "requested_move_in_date": move_in_date.isoformat(),
                 "estimated_move_out_date": requested_move_out_date.isoformat(),
                 "monthly_rent": monthly_rent,

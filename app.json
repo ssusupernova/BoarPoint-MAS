@@ -37,7 +37,13 @@
       "expo-web-browser",
       "expo-notifications",
       "expo-secure-store",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BoardPoint needs access to photos so you can add profile and listing images."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -118,6 +118,7 @@ type MatchmakingRoom = {
   lease_months: number;
   inclusions: { wifi: boolean; water: boolean; electricity: boolean };
   suitability_score: number;
+  photo_url: string | null;
 };
 type MatchmakingResponse = {
   success: boolean;
@@ -441,6 +442,7 @@ export const renterService = {
       address: room.address,
       estimatedMoveOutDate: room.estimated_move_out_date,
       suitabilityScore: room.suitability_score,
+      photoUrl: room.photo_url ?? undefined,
       leaseMonths: room.lease_months,
       lease: `${room.lease_months} months`,
     }));
