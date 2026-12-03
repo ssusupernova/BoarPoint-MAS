@@ -10,13 +10,14 @@ import {
   TextAction,
   s,
 } from "@/components/access/ui";
-import { useSession } from "@/features/access/session";
+import { SessionLoadingScreen, useSession } from "@/features/access/session";
 import { useNotificationPermission } from "@/features/access/use-notifications";
 import { colors } from "@/constants/colors";
 
 export default function NotificationScreen() {
-  const { user } = useSession();
+  const { user, loading } = useSession();
   const permission = useNotificationPermission();
+  if (loading) return <SessionLoadingScreen />;
   if (!user) return <Redirect href="/auth/login" />;
   if (user.role === "admin") return <Redirect href="/admin" />;
   return (
