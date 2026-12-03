@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
 import {
   Brand,
   Button,
@@ -13,7 +13,12 @@ import {
 } from "@/components/access/ui";
 import { Feather } from "@expo/vector-icons";
 import { colors } from "@/constants/colors";
-import { authService, useSession, type RegistrationRole } from "./session";
+import {
+  authService,
+  SessionLoadingScreen,
+  useSession,
+  type RegistrationRole,
+} from "./session";
 import { messageFor } from "@/features/backend/connection";
 
 type Mode = "login" | "signup" | "forgot" | "reset";
@@ -50,6 +55,16 @@ export function AuthScreen({ mode }: { mode: Mode }) {
   const [submitted, setSubmitted] = useState("");
   const [busy, setBusy] = useState(false);
   const current = content[mode];
+  if (session.loading) return <SessionLoadingScreen />;
+  if (mode === "login" && session.user) {
+    return (
+      <Redirect
+        href={
+          session.user.role === "admin" ? "/admin" : "/notifications"
+        }
+      />
+    );
+  }
   function edit(setter: (value: string) => void, value: string) {
     setter(value);
     setError("");
@@ -60,6 +75,13 @@ export function AuthScreen({ mode }: { mode: Mode }) {
     setError("");
     if (mode === "signup" && !fullName.trim()) {
       setError("Enter your full name.");
+      return;
+    }
+    if (mode === "reset" && !session.recoveryReady) {
+      setError(
+        session.recoveryError ||
+          "Open a valid password reset link before setting a new password.",
+      );
       return;
     }
     if (mode !== "reset" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -96,8 +118,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         setSubmitted("If the address is registered, you’ll receive reset instructions.");
       }
       if (mode === "reset") {
-        await authService.updatePassword(password);
-        setSubmitted("Password updated. You can now log in.");
+        await session.updatePassword(password);
+        setSubmitted("Password updated successfully.");
       }
       setPassword("");
       setConfirmation("");
@@ -131,6 +153,21 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         subtitle={current.subtitle}
         centered={mode === "forgot" || mode === "reset"}
       />
+      {mode === "login" && !!session.error && (
+        <>
+          <Notice error>{session.error}</Notice>
+          <TextAction
+            title="Retry account verification"
+            onPress={() => void session.retry()}
+          />
+        </>
+      )}
+      {mode === "reset" && !session.recoveryReady && (
+        <Notice error>
+          {session.recoveryError ||
+            "Open a valid password reset link to continue."}
+        </Notice>
+      )}
       {mode === "login" && <View style={styles.accent} />}
       {mode === "signup" && (
         <View style={styles.roles}>
@@ -171,17 +208,18 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           onChangeText={(value) => edit(setEmail, value)}
         />
       )}
-      {mode !== "forgot" && (
+      {mode !== "forgot" &&
+        (mode !== "reset" || session.recoveryReady) && (
         <Field
           label={mode === "reset" ? "New password" : "Password"}
           password
-          placeholder="Enter your password"
+          placeholder={mode === "reset" ? "Enter your new password" : "Enter your password"}
           autoComplete={mode === "login" ? "current-password" : "new-password"}
           value={password}
           onChangeText={(value) => edit(setPassword, value)}
         />
       )}
-      {(mode === "signup" || mode === "reset") && (
+      {(mode === "signup" || (mode === "reset" && session.recoveryReady)) && (
         <>
           <Field
             label="Confirm password"
@@ -201,9 +239,24 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         />
       )}
       {!!error && <Notice error>{error}</Notice>}
-      <Button title={busy ? "Please wait…" : current.button} onPress={submit} disabled={busy || !!submitted} />
+      {(mode !== "reset" || session.recoveryReady) && (
+        <Button
+          title={busy ? "Please wait…" : current.button}
+          onPress={submit}
+          disabled={busy || !!submitted}
+        />
+      )}
       {!!submitted && <Notice>{submitted}</Notice>}
-      {mode === "login" ? (
+      {mode === "reset" && submitted && session.user ? (
+        <TextAction
+          title="Continue to BoardPoint"
+          onPress={() =>
+            router.replace(
+              session.user?.role === "admin" ? "/admin" : "/notifications",
+            )
+          }
+        />
+      ) : mode === "login" ? (
         <TextAction
           title="New here? Create an account"
           onPress={() => router.push("/auth/signup")}

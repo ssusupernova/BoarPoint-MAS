@@ -16,6 +16,7 @@ web-build/
 .env
 .env.*
 *.log
+!.env.example
 
 # Python virtual environments
 .venv/

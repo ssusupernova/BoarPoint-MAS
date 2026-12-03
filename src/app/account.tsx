@@ -10,23 +10,20 @@ import {
   Screen,
   s,
 } from "@/components/access/ui";
-import { useSession } from "@/features/access/session";
+import { SessionLoadingScreen, useSession } from "@/features/access/session";
 import { useNotificationPermission } from "@/features/access/use-notifications";
 import { colors } from "@/constants/colors";
 import { RenterTabs } from "@/features/renter/screens";
 
 import { ProviderTabs } from "@/features/provider/screens";
-import { useRenter } from "@/features/renter/state";
-import { useProvider } from "@/features/provider/state";
 import { messageFor } from "@/features/backend/connection";
 
 export default function AccountScreen() {
   const session = useSession();
-  const renter = useRenter();
-  const provider = useProvider();
   const permission = useNotificationPermission();
   const [error, setError] = useState("");
   const [confirmLogout, setConfirmLogout] = useState(false);
+  if (session.loading) return <SessionLoadingScreen />;
   if (!session.user) return <Redirect href="/auth/login" />;
   const { email, role } = session.user;
   if (role === "admin") return <Redirect href="/admin" />;
@@ -88,7 +85,10 @@ export default function AccountScreen() {
           <Button
             title="Log out"
             onPress={async () => {
-              try { await session.logout(); renter.reset(); provider.reset(); router.replace("/auth/login"); }
+              try {
+                await session.logout();
+                router.replace("/auth/login");
+              }
               catch (failure) { setError(messageFor(failure)); }
             }}
           />

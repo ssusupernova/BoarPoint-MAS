@@ -1,4 +1,8 @@
 import { Redirect } from "expo-router";
+import { SessionLoadingScreen, useSession } from "@/features/access/session";
 export default function Index() {
-  return <Redirect href="/auth/login" />;
+  const { user, loading } = useSession();
+  if (loading) return <SessionLoadingScreen />;
+  if (!user) return <Redirect href="/auth/login" />;
+  return <Redirect href={user.role === "admin" ? "/admin" : "/notifications"} />;
 }

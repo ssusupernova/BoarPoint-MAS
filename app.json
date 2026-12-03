@@ -11,6 +11,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.susupernovas.boardpoint",
       "adaptiveIcon": {
         "backgroundColor": "#F4F3F1",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -34,11 +35,19 @@
         }
       ],
       "expo-web-browser",
-      "expo-notifications"
+      "expo-notifications",
+      "expo-secure-store",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "56ae99c8-6f25-4230-a70a-dcedb1b27644"
+      }
+    },
+    "owner": "susupernovas-team"
   }
 }

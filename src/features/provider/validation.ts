@@ -1,38 +1,33 @@
 import type { Listing } from "./state";
 
 export function validateListing(d: Listing, step: string): string {
-  const positive = (v: string) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0;
+  const nonnegative = (v: string) =>
+    /^\d+(\.\d{1,2})?$/.test(v) && Number(v) >= 0;
   const integer = (v: string) => /^\d+$/.test(v) && Number(v) > 0;
   const date = (v: string) =>
     /^\d{4}-\d{2}-\d{2}$/.test(v) &&
     !Number.isNaN(Date.parse(v)) &&
     new Date(v).toISOString().slice(0, 10) === v;
   if (step === "add" || step === "review") {
-    if (![d.name, d.area, d.address, d.description].every((v) => v.trim()))
-      return "Complete the listing name, area, address and description.";
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.quiet))
-      return "Use a 24-hour time for quiet hours, such as 22:00.";
+    if (![d.name, d.roomName, d.area, d.address].every((v) => v.trim()))
+      return "Complete the property name, room name, area and address.";
   }
   if (step === "terms" || step === "review") {
-    if (!positive(d.rent) || !positive(d.deposit) || !integer(d.lease))
-      return "Enter positive rent, deposit and a whole number of lease months.";
-    if (![d.moveIn, d.availableFrom, d.availableUntil].every(date))
+    if (!nonnegative(d.rent) || !nonnegative(d.deposit) || !integer(d.lease))
+      return "Enter non-negative rent and deposit, and a whole number of lease months.";
+    if (!date(d.availableFrom) || (d.availableUntil && !date(d.availableUntil)))
       return "Enter valid dates in YYYY-MM-DD format.";
-    if (
-      d.availableFrom > d.availableUntil ||
-      d.moveIn < d.availableFrom ||
-      d.moveIn > d.availableUntil
-    )
-      return "Move-in must fall within the availability dates.";
+    if (d.availableUntil && d.availableFrom > d.availableUntil)
+      return "The availability end date must be on or after the start date.";
   }
   if (step === "agent" || step === "review") {
     if (
-      !positive(d.minRent) ||
+      !nonnegative(d.minRent) ||
       Number(d.minRent) > Number(d.rent) ||
-      !positive(d.minDeposit) ||
+      !nonnegative(d.minDeposit) ||
       Number(d.minDeposit) > Number(d.deposit)
     )
-      return "Private rent and deposit floors must be positive and no higher than the listed amounts.";
+      return "Private rent and deposit floors must be non-negative and no higher than the listed amounts.";
     if (
       !integer(d.minLease) ||
       !integer(d.maxLease) ||
@@ -42,11 +37,12 @@ export function validateListing(d: Listing, step: string): string {
     )
       return "The preferred lease must be within the minimum and maximum lease.";
     if (
-      !date(d.moveUntil) ||
-      d.moveUntil < d.moveIn ||
-      d.moveUntil > d.availableUntil
+      d.moveUntil &&
+      (!date(d.moveUntil) ||
+        d.moveUntil < d.availableFrom ||
+        (d.availableUntil && d.moveUntil > d.availableUntil))
     )
-      return "Move-in window must end on or after preferred move-in, within availability.";
+      return "The last move-in date must fall within the availability dates.";
     if (
       d.weights.some((v) => !/^\d+$/.test(v) || Number(v) > 100) ||
       d.weights.reduce((a, v) => a + Number(v), 0) !== 100
