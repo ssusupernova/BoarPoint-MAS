@@ -1,23 +1,23 @@
 import { messageFor, useBackendRead } from "@/features/backend/connection";
+import { Feather } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import React, { useState, type ReactNode } from "react";
 import {
   Image,
   Modal,
   Pressable,
   ScrollView,
+  StyleSheet,
   Switch,
   Text,
   TextInput,
   View,
-  StyleSheet,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import { Feather } from "@expo/vector-icons";
-import { router, useLocalSearchParams, type Href } from "expo-router";
-import { Screen } from "./ui";
 import { providerService, useProvider, type Listing } from "./state";
-import { validateListing } from "./validation";
 import { ProviderTabs } from "./tabs";
+import { Screen } from "./ui";
+import { validateListing } from "./validation";
 
 const ink = "#18191D",
   green = "#617267",
@@ -27,13 +27,16 @@ type Icon = React.ComponentProps<typeof Feather>["name"];
 const icon = (name: Icon, size = 17, color = "#48594F") => (
   <Feather name={name} size={size} color={color} />
 );
-const currency = (n: string) => n.trim() ? "₱" + Number(n).toLocaleString("en-PH") : "—";
+const currency = (n: string) =>
+  n.trim() ? "₱" + Number(n).toLocaleString("en-PH") : "—";
 const date = (v: string) =>
-  v ? new Date(v + "T12:00:00").toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }) : "Select date";
+  v
+    ? new Date(v + "T12:00:00").toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : "Select date";
 const time = (v: string) => {
   if (!v) return "Select time";
   const [h, m] = v.split(":").map(Number);
@@ -186,13 +189,7 @@ function Pair({ a, b }: { a: ReactNode; b: ReactNode }) {
     </View>
   );
 }
-function Photo({
-  uri,
-  ratio = 4,
-}: {
-  uri?: string;
-  ratio?: number;
-}) {
+function Photo({ uri, ratio = 4 }: { uri?: string; ratio?: number }) {
   return (
     <View
       style={{
@@ -203,17 +200,25 @@ function Photo({
         backgroundColor: "#E4E6E0",
       }}
     >
-      {uri ? <Image
-        source={{ uri }}
-        resizeMode="cover"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: "100%",
-          height: "100%",
-        }}
-      /> : <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>{icon("image", 24)}</View>}
+      {uri ? (
+        <Image
+          source={{ uri }}
+          resizeMode="cover"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+          }}
+        />
+      ) : (
+        <View
+          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+        >
+          {icon("image", 24)}
+        </View>
+      )}
     </View>
   );
 }
@@ -370,7 +375,9 @@ function DateField({
   set: (v: string) => void;
 }) {
   const [open, show] = useState(false);
-  const [month, M] = useState(value ? new Date(value + "T12:00:00") : new Date());
+  const [month, M] = useState(
+    value ? new Date(value + "T12:00:00") : new Date(),
+  );
   const y = month.getFullYear(),
     m = month.getMonth();
   return (
@@ -526,27 +533,41 @@ function Weight({
     </View>
   );
 }
-const terms = [
-  "Monthly rent",
-  "Security deposit",
-  "Lease duration",
-];
+const terms = ["Monthly rent", "Security deposit", "Lease duration"];
 const icons: Icon[] = ["database", "shield", "calendar"];
 export function ProviderWorkspace({ stage }: { stage: string }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { listings, loading, error: listingError, reload, draft, update, start, save } = useProvider();
+  const {
+    listings,
+    loading,
+    error: listingError,
+    reload,
+    draft,
+    update,
+    start,
+    save,
+  } = useProvider();
   const [error, E] = useState("");
   const [finished, F] = useState(false);
   const [saving, setSaving] = useState(false);
-  const negotiationRead = useBackendRead(providerService.listNegotiations, stage === "negotiations" || stage === "negotiation");
-  const bookingRead = useBackendRead(providerService.listBookings, stage === "bookings" || stage === "booking");
-  const visibleNegotiations = negotiationRead.data?.filter(item => (!id || id === item.listingId) && item.finished === finished);
-  const visibleBookings = bookingRead.data?.filter(item => !id || item.listingId === id);
-  const negotiation = negotiationRead.data?.find(item => item.id === id);
-  const booking = bookingRead.data?.find(item => item.id === id);
-  const listing = listings.find(item => item.id === id);
-  const d =
-    stage === "listing" ? (listing ?? draft) : draft;
+  const negotiationRead = useBackendRead(
+    providerService.listNegotiations,
+    stage === "negotiations" || stage === "negotiation",
+  );
+  const bookingRead = useBackendRead(
+    providerService.listBookings,
+    stage === "bookings" || stage === "booking",
+  );
+  const visibleNegotiations = negotiationRead.data?.filter(
+    (item) => (!id || id === item.listingId) && item.finished === finished,
+  );
+  const visibleBookings = bookingRead.data?.filter(
+    (item) => !id || item.listingId === id,
+  );
+  const negotiation = negotiationRead.data?.find((item) => item.id === id);
+  const booking = bookingRead.data?.find((item) => item.id === id);
+  const listing = listings.find((item) => item.id === id);
+  const d = stage === "listing" ? (listing ?? draft) : draft;
   const title: Record<string, string> = {
     listings: "Your listings",
     add: "Add a listing",
@@ -606,7 +627,9 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
       <Row
         i="calendar"
         label="Move-in window"
-        value={date(d.availableFrom).replace(/, .*/, "") + "–" + date(d.moveUntil)}
+        value={
+          date(d.availableFrom).replace(/, .*/, "") + "–" + date(d.moveUntil)
+        }
       />
     </>
   );
@@ -619,9 +642,14 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
       setSaving(true);
       try {
         const key = await save();
-        router.replace(("/provider/listing?id=" + encodeURIComponent(key)) as Href);
-      } catch (failure) { E(messageFor(failure)); }
-      finally { setSaving(false); }
+        router.replace(
+          ("/provider/listing?id=" + encodeURIComponent(key)) as Href,
+        );
+      } catch (failure) {
+        E(messageFor(failure));
+      } finally {
+        setSaving(false);
+      }
     } else navigate({ add: "terms", terms: "agent", agent: "review" }[stage]!);
   };
   const wizard = ["add", "terms", "agent", "review"].includes(stage);
@@ -630,7 +658,11 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
       footer={
         <ProviderTabs
           selected={
-            stage.startsWith("book") ? "bookings" : stage.startsWith("negotiation") ? "negotiations" : "listings"
+            stage.startsWith("book")
+              ? "bookings"
+              : stage.startsWith("negotiation")
+                ? "negotiations"
+                : "listings"
           }
         />
       }
@@ -650,7 +682,11 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               {icon("arrow-left", 22)}
             </Pressable>
           )}
-          {icon("home", 24)}
+          <Image
+            source={require("../../../assets/images/boardpoint-logo-transparent.png")}
+            style={{ width: 52, height: 52 }}
+            resizeMode="contain"
+          />
           <View style={{ flex: 1, borderLeftWidth: 1, paddingLeft: 8 }}>
             <Label bold>MAS Accommodation</Label>
           </View>
@@ -683,8 +719,15 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               }}
             />
             {loading && <Info>Loading listings…</Info>}
-            {!loading && listingError && <><Info>{listingError}</Info><Button text="Retry" outline press={reload} /></>}
-            {!loading && !listingError && !listings.length && <Info>No listings yet.</Info>}
+            {!loading && listingError && (
+              <>
+                <Info>{listingError}</Info>
+                <Button text="Retry" outline press={reload} />
+              </>
+            )}
+            {!loading && !listingError && !listings.length && (
+              <Info>No listings yet.</Info>
+            )}
             {listings.map((l) => (
               <Card key={l.id}>
                 <Photo uri={l.coverUri} />
@@ -738,7 +781,6 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
                 uri={d.coverUri}
                 onChange={(coverUri) => update({ coverUri })}
               />
-              <Info>Cover photos are preview-only; the backend does not store them.</Info>
             </Card>
             <Card title="Inclusions">
               <Label size={12}>Select what’s included in the rent.</Label>
@@ -775,7 +817,6 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               </View>
             </Card>
             <Card title="House rules">
-              <Info>House rules are not stored by the backend and will not persist.</Info>
               <Pressable
                 style={ss.row}
                 onPress={() => update({ noSmoking: !d.noSmoking })}
@@ -860,11 +901,7 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               <Label size={12}>
                 Weights total {d.weights.reduce((a, v) => a + Number(v), 0)}%
               </Label>
-              {[
-                "Monthly rent",
-                "Deposit",
-                "Lease duration",
-              ].map((v, i) => (
+              {["Monthly rent", "Deposit", "Lease duration"].map((v, i) => (
                 <Weight
                   key={v}
                   label={v}
@@ -893,7 +930,6 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               <Row i="key" label={d.roomName} value={d.type} />
               <Label>{d.area}</Label>
               <Row i="wifi" label={included + " included"} />
-              <Info>Cover photos and house rules are not stored by the backend.</Info>
             </Card>
             <Card title="Public rental terms" edit={() => navigate("terms")}>
               <Row i="database" label="Monthly rent" value={currency(d.rent)} />
@@ -918,9 +954,7 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               {limits}
               <Info>These limits are not part of the public listing.</Info>
             </Card>
-            <Info>
-              Review your listing details before saving.
-            </Info>
+            <Info>Review your listing details before saving.</Info>
           </>
         )}
         {wizard && (
@@ -939,25 +973,24 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
             />
           </>
         )}
-        {stage === "listing" && !listing && <Info>{loading ? "Loading listing…" : listingError || "Listing not found."}</Info>}
+        {stage === "listing" && !listing && (
+          <Info>
+            {loading
+              ? "Loading listing…"
+              : listingError || "Listing not found."}
+          </Info>
+        )}
         {stage === "listing" && listing && (
           <>
             <Pair
-              a={
-                <Photo
-                  uri={d.coverUri}
-                  ratio={1.4}
-                />
-              }
+              a={<Photo uri={d.coverUri} ratio={1.4} />}
               b={
                 <>
                   <Label bold size={18}>
                     {d.name}
                   </Label>
                   <Row i="map-pin" label={d.area + " · " + d.type} />
-                  <Badge soft>
-                    {date(d.availableFrom)}
-                  </Badge>
+                  <Badge soft>{date(d.availableFrom)}</Badge>
                 </>
               }
             />
@@ -990,7 +1023,7 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               {d.isActive ? "active" : "inactive"} · Availability{" "}
               {d.availabilityStatus}.
             </Info>
-            <Info>Cover photos and house rules are not stored by the backend.</Info>
+
             <Card tint title="Private agent limits">
               {limits}
             </Card>
@@ -1009,90 +1042,266 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
             />
           </>
         )}
-        {(stage === "negotiations" || stage === "negotiation") && <>
-          {negotiationRead.loading && <Info>Loading negotiations…</Info>}
-          {!!negotiationRead.error && <><Info>{negotiationRead.error}</Info><Button text="Retry" outline press={negotiationRead.reload} /></>}
-          {stage === "negotiations" && <>
-            <View style={ss.segment}>{["Active", "Finished"].map((label, index) =>
-              <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: finished === Boolean(index) }}
-                onPress={() => F(Boolean(index))} style={[ss.segmentItem, finished === Boolean(index) && { backgroundColor: green }]}>
-                <Text style={{ color: finished === Boolean(index) ? "white" : ink }}>{label}</Text>
-              </Pressable>
-            )}</View>
-            {!negotiationRead.loading && !negotiationRead.error && !visibleNegotiations?.length && <Info>No {finished ? "finished" : "active"} negotiations yet.</Info>}
-            {visibleNegotiations?.map(item => <Card title={item.roomName} key={item.id}>
-              <Badge>{bookingStatus(item.status)}</Badge>
-              <Row i="home" label="Property" value={item.propertyName} />
-              <Row i="user" label="Renter" value={item.renterName} />
-              <Row i="layers" label="Persisted offer rounds" value={String(item.roundNumber)} />
-              <Button text="View negotiation" outline press={() => navigate("negotiation", item.id)} />
-            </Card>)}
-          </>}
-          {stage === "negotiation" && negotiation && <Card title={negotiation.roomName}>
-            <Badge>{bookingStatus(negotiation.status)}</Badge>
-            <Row i="home" label="Property" value={negotiation.propertyName} />
-            <Row i="map-pin" label="Area" value={negotiation.area} />
-            <Row i="map" label="Address" value={negotiation.address} />
-            <Row i="home" label="Room type" value={bookingStatus(negotiation.roomType)} />
-            <Label bold size={15}>Listed room terms</Label>
-            <Row i="dollar-sign" label="Monthly rent" value={currency(String(negotiation.roomRent))} />
-            <Row i="credit-card" label="Security deposit" value={currency(String(negotiation.roomDeposit))} />
-            <Row i="clock" label="Lease duration" value={`${negotiation.roomLeaseMonths} months`} />
-            <Row i="user" label="Renter" value={negotiation.renterName} />
-            <Row i="mail" label="Renter email" value={negotiation.renterEmail} />
-            {negotiation.renterPhone && <Row i="phone" label="Renter phone" value={negotiation.renterPhone} />}
-            <Row i="layers" label="Negotiation round" value={String(negotiation.roundNumber)} />
-            {negotiation.startedAt && <Row i="calendar" label="Started" value={new Date(negotiation.startedAt).toLocaleDateString()} />}
-            {negotiation.completedAt && <Row i="check-circle" label="Completed" value={new Date(negotiation.completedAt).toLocaleDateString()} />}
-            {negotiation.agreedTerms && <>
-              <Label bold size={15}>Agreed terms</Label>
-              <Row i="dollar-sign" label="Monthly rent" value={currency(String(negotiation.agreedTerms.rent))} />
-              <Row i="credit-card" label="Security deposit" value={currency(String(negotiation.agreedTerms.deposit))} />
-              <Row i="clock" label="Lease duration" value={`${negotiation.agreedTerms.leaseMonths} months`} />
-            </>}
-            <Label bold size={15}>Persisted offer history</Label>
-            {negotiation.offers.map(offer => <View key={offer.id} style={ss.detail}>
-              <View style={{ flex: 1 }}>
-                <Label bold>Round {offer.roundNumber} · {bookingStatus(offer.offeredBy)}</Label>
-                <Label size={12}>{bookingStatus(offer.decision)}</Label>
-                <Label size={12}>Rent {currency(String(offer.rent))} · Deposit {currency(String(offer.deposit))} · {offer.leaseMonths} months</Label>
-              </View>
-            </View>)}
-            {!negotiation.offers.length && <Info>No persisted offers are available for this negotiation.</Info>}
-            <Info>Provider counteroffer terms are not stored by the backend, so this history shows only persisted offers.</Info>
-          </Card>}
-          {stage === "negotiation" && !negotiationRead.loading && !negotiationRead.error && !negotiation && <Info>Negotiation not found.</Info>}
-        </>}
-        {(stage === "bookings" || stage === "booking") && <>
-          {bookingRead.loading && <Info>Loading bookings…</Info>}
-          {!!bookingRead.error && <><Info>{bookingRead.error}</Info><Button text="Retry" outline press={bookingRead.reload} /></>}
-          {stage === "bookings" && <>
-            {!bookingRead.loading && !bookingRead.error && !visibleBookings?.length && <Info>No bookings yet.</Info>}
-            {visibleBookings?.map(item => <Card title={item.roomName} key={item.id}>
-              <Badge>{bookingStatus(item.status)}</Badge>
-              <Row i="home" label="Property" value={item.propertyName} />
-              <Row i="calendar" label="Move-in" value={item.moveIn} />
-              <Button text="View booking" outline press={() => navigate("booking", item.id)} />
-            </Card>)}
-          </>}
-          {stage === "booking" && booking && <Card title={booking.roomName}>
-            <Badge>{bookingStatus(booking.status)}</Badge>
-            <Row i="home" label="Property" value={booking.propertyName} />
-            <Row i="key" label="Room type" value={booking.roomType} />
-            <Row i="map-pin" label="Address" value={booking.propertyAddress} />
-            <Row i="map-pin" label="Area" value={booking.area} />
-            <Row i="user" label="Renter" value={booking.renter} />
-            <Row i="mail" label="Renter email" value={booking.renterEmail} />
-            {booking.renterPhone && <Row i="phone" label="Renter phone" value={booking.renterPhone} />}
-            <Row i="database" label="Monthly rent" value={booking.rent} />
-            <Row i="shield" label="Deposit" value={booking.deposit} />
-            <Row i="calendar" label="Lease" value={booking.lease} />
-            <Row i="calendar" label="Move-in" value={booking.moveIn} />
-            {booking.moveOut && <Row i="calendar" label="Move-out" value={booking.moveOut} />}
-            <Row i="droplet" label="Inclusions" value={booking.inclusions} />
-          </Card>}
-          {stage === "booking" && !bookingRead.loading && !bookingRead.error && !booking && <Info>Booking not found.</Info>}
-        </>}
+        {(stage === "negotiations" || stage === "negotiation") && (
+          <>
+            {negotiationRead.loading && <Info>Loading negotiations…</Info>}
+            {!!negotiationRead.error && (
+              <>
+                <Info>{negotiationRead.error}</Info>
+                <Button text="Retry" outline press={negotiationRead.reload} />
+              </>
+            )}
+            {stage === "negotiations" && (
+              <>
+                <View style={ss.segment}>
+                  {["Active", "Finished"].map((label, index) => (
+                    <Pressable
+                      key={label}
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        selected: finished === Boolean(index),
+                      }}
+                      onPress={() => F(Boolean(index))}
+                      style={[
+                        ss.segmentItem,
+                        finished === Boolean(index) && {
+                          backgroundColor: green,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: finished === Boolean(index) ? "white" : ink,
+                        }}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {!negotiationRead.loading &&
+                  !negotiationRead.error &&
+                  !visibleNegotiations?.length && (
+                    <Info>
+                      No {finished ? "finished" : "active"} negotiations yet.
+                    </Info>
+                  )}
+                {visibleNegotiations?.map((item) => (
+                  <Card title={item.roomName} key={item.id}>
+                    <Badge>{bookingStatus(item.status)}</Badge>
+                    <Row i="home" label="Property" value={item.propertyName} />
+                    <Row i="user" label="Renter" value={item.renterName} />
+                    <Row
+                      i="layers"
+                      label="Persisted offer rounds"
+                      value={String(item.roundNumber)}
+                    />
+                    <Button
+                      text="View negotiation"
+                      outline
+                      press={() => navigate("negotiation", item.id)}
+                    />
+                  </Card>
+                ))}
+              </>
+            )}
+            {stage === "negotiation" && negotiation && (
+              <Card title={negotiation.roomName}>
+                <Badge>{bookingStatus(negotiation.status)}</Badge>
+                <Row
+                  i="home"
+                  label="Property"
+                  value={negotiation.propertyName}
+                />
+                <Row i="map-pin" label="Area" value={negotiation.area} />
+                <Row i="map" label="Address" value={negotiation.address} />
+                <Row
+                  i="home"
+                  label="Room type"
+                  value={bookingStatus(negotiation.roomType)}
+                />
+                <Label bold size={15}>
+                  Listed room terms
+                </Label>
+                <Row
+                  i="dollar-sign"
+                  label="Monthly rent"
+                  value={currency(String(negotiation.roomRent))}
+                />
+                <Row
+                  i="credit-card"
+                  label="Security deposit"
+                  value={currency(String(negotiation.roomDeposit))}
+                />
+                <Row
+                  i="clock"
+                  label="Lease duration"
+                  value={`${negotiation.roomLeaseMonths} months`}
+                />
+                <Row i="user" label="Renter" value={negotiation.renterName} />
+                <Row
+                  i="mail"
+                  label="Renter email"
+                  value={negotiation.renterEmail}
+                />
+                {negotiation.renterPhone && (
+                  <Row
+                    i="phone"
+                    label="Renter phone"
+                    value={negotiation.renterPhone}
+                  />
+                )}
+                <Row
+                  i="layers"
+                  label="Negotiation round"
+                  value={String(negotiation.roundNumber)}
+                />
+                {negotiation.startedAt && (
+                  <Row
+                    i="calendar"
+                    label="Started"
+                    value={new Date(negotiation.startedAt).toLocaleDateString()}
+                  />
+                )}
+                {negotiation.completedAt && (
+                  <Row
+                    i="check-circle"
+                    label="Completed"
+                    value={new Date(
+                      negotiation.completedAt,
+                    ).toLocaleDateString()}
+                  />
+                )}
+                {negotiation.agreedTerms && (
+                  <>
+                    <Label bold size={15}>
+                      Agreed terms
+                    </Label>
+                    <Row
+                      i="dollar-sign"
+                      label="Monthly rent"
+                      value={currency(String(negotiation.agreedTerms.rent))}
+                    />
+                    <Row
+                      i="credit-card"
+                      label="Security deposit"
+                      value={currency(String(negotiation.agreedTerms.deposit))}
+                    />
+                    <Row
+                      i="clock"
+                      label="Lease duration"
+                      value={`${negotiation.agreedTerms.leaseMonths} months`}
+                    />
+                  </>
+                )}
+                <Label bold size={15}>
+                  Persisted offer history
+                </Label>
+                {negotiation.offers.map((offer) => (
+                  <View key={offer.id} style={ss.detail}>
+                    <View style={{ flex: 1 }}>
+                      <Label bold>
+                        Round {offer.roundNumber} ·{" "}
+                        {bookingStatus(offer.offeredBy)}
+                      </Label>
+                      <Label size={12}>{bookingStatus(offer.decision)}</Label>
+                      <Label size={12}>
+                        Rent {currency(String(offer.rent))} · Deposit{" "}
+                        {currency(String(offer.deposit))} · {offer.leaseMonths}{" "}
+                        months
+                      </Label>
+                    </View>
+                  </View>
+                ))}
+                {!negotiation.offers.length && (
+                  <Info>
+                    No persisted offers are available for this negotiation.
+                  </Info>
+                )}
+                <Info>
+                  Provider counteroffer terms are not stored by the backend, so
+                  this history shows only persisted offers.
+                </Info>
+              </Card>
+            )}
+            {stage === "negotiation" &&
+              !negotiationRead.loading &&
+              !negotiationRead.error &&
+              !negotiation && <Info>Negotiation not found.</Info>}
+          </>
+        )}
+        {(stage === "bookings" || stage === "booking") && (
+          <>
+            {bookingRead.loading && <Info>Loading bookings…</Info>}
+            {!!bookingRead.error && (
+              <>
+                <Info>{bookingRead.error}</Info>
+                <Button text="Retry" outline press={bookingRead.reload} />
+              </>
+            )}
+            {stage === "bookings" && (
+              <>
+                {!bookingRead.loading &&
+                  !bookingRead.error &&
+                  !visibleBookings?.length && <Info>No bookings yet.</Info>}
+                {visibleBookings?.map((item) => (
+                  <Card title={item.roomName} key={item.id}>
+                    <Badge>{bookingStatus(item.status)}</Badge>
+                    <Row i="home" label="Property" value={item.propertyName} />
+                    <Row i="calendar" label="Move-in" value={item.moveIn} />
+                    <Button
+                      text="View booking"
+                      outline
+                      press={() => navigate("booking", item.id)}
+                    />
+                  </Card>
+                ))}
+              </>
+            )}
+            {stage === "booking" && booking && (
+              <Card title={booking.roomName}>
+                <Badge>{bookingStatus(booking.status)}</Badge>
+                <Row i="home" label="Property" value={booking.propertyName} />
+                <Row i="key" label="Room type" value={booking.roomType} />
+                <Row
+                  i="map-pin"
+                  label="Address"
+                  value={booking.propertyAddress}
+                />
+                <Row i="map-pin" label="Area" value={booking.area} />
+                <Row i="user" label="Renter" value={booking.renter} />
+                <Row
+                  i="mail"
+                  label="Renter email"
+                  value={booking.renterEmail}
+                />
+                {booking.renterPhone && (
+                  <Row
+                    i="phone"
+                    label="Renter phone"
+                    value={booking.renterPhone}
+                  />
+                )}
+                <Row i="database" label="Monthly rent" value={booking.rent} />
+                <Row i="shield" label="Deposit" value={booking.deposit} />
+                <Row i="calendar" label="Lease" value={booking.lease} />
+                <Row i="calendar" label="Move-in" value={booking.moveIn} />
+                {booking.moveOut && (
+                  <Row i="calendar" label="Move-out" value={booking.moveOut} />
+                )}
+                <Row
+                  i="droplet"
+                  label="Inclusions"
+                  value={booking.inclusions}
+                />
+              </Card>
+            )}
+            {stage === "booking" &&
+              !bookingRead.loading &&
+              !bookingRead.error &&
+              !booking && <Info>Booking not found.</Info>}
+          </>
+        )}
       </View>
     </Screen>
   );
