@@ -20,9 +20,9 @@ import {
   renterService,
   useRenter,
   type Booking as BookingRecord,
-  type Negotiation as NegotiationRecord,
   type NegotiationOffer,
   type NegotiationProposal,
+  type Negotiation as NegotiationRecord,
   type Outcome,
   type Terms as RentalTerms,
   type Room,
@@ -85,14 +85,6 @@ function RoomPhoto({
   );
 }
 
-function HouseMark({ tint = green }: { tint?: string }) {
-  return (
-    <View style={styles.houseMark}>
-      <Feather name="home" size={25} color={tint} />
-      <View style={styles.houseWindow} />
-    </View>
-  );
-}
 function Header({
   back = true,
   role = false,
@@ -112,7 +104,12 @@ function Header({
           <Feather name="arrow-left" size={27} color={dark} />
         </Pressable>
       )}
-      <HouseMark tint={back ? green : rust} />
+      <Image
+        source={require("../../../assets/images/boardpoint-logo-transparent.png")}
+        style={styles.headerLogo}
+        resizeMode="contain"
+        accessibilityLabel="BoardPoint logo"
+      />
       <View style={styles.divider} />
       <Text style={styles.brand} numberOfLines={1}>
         MAS Accommodation
@@ -420,11 +417,7 @@ function CalendarModal({
   const today = new Date();
 
   return (
-    <Modal
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.calendarBackdrop}>
         <Pressable
           accessibilityRole="button"
@@ -449,8 +442,9 @@ function CalendarModal({
               accessibilityRole="button"
               accessibilityLabel="Previous month"
               onPress={() =>
-                setMonth((current) =>
-                  new Date(current.getFullYear(), current.getMonth() - 1, 1),
+                setMonth(
+                  (current) =>
+                    new Date(current.getFullYear(), current.getMonth() - 1, 1),
                 )
               }
               style={styles.monthButton}
@@ -462,8 +456,9 @@ function CalendarModal({
               accessibilityRole="button"
               accessibilityLabel="Next month"
               onPress={() =>
-                setMonth((current) =>
-                  new Date(current.getFullYear(), current.getMonth() + 1, 1),
+                setMonth(
+                  (current) =>
+                    new Date(current.getFullYear(), current.getMonth() + 1, 1),
                 )
               }
               style={styles.monthButton}
@@ -479,7 +474,9 @@ function CalendarModal({
             ))}
             {days.map((day, index) => {
               if (day === null) {
-                return <View key={`empty-${index}`} style={styles.calendarDay} />;
+                return (
+                  <View key={`empty-${index}`} style={styles.calendarDay} />
+                );
               }
               const calendarDate = new Date(year, monthIndex, day);
               const isSelected =
@@ -783,9 +780,7 @@ export function Requirements() {
           ))}
         </View>
       </Card>
-      <Info>
-        Next: set your deposit limits and priorities.
-      </Info>
+      <Info>Next: set your deposit limits and priorities.</Info>
       {!!error && <Text style={styles.error}>{error}</Text>}
       <Action
         title="Continue to preferences"
@@ -952,7 +947,9 @@ function Preferences() {
             Number(r.max) < Number(r.min) ||
             Object.values(r.priorities).reduce((a, b) => a + b, 0) !== 100
           ) {
-            setError("Check your rent, dates, lease limits and priority weights.");
+            setError(
+              "Check your rent, dates, lease limits and priority weights.",
+            );
             return;
           }
           if (!user || user.role !== "renter") {
@@ -1004,15 +1001,14 @@ function RequestStatus({
 function Results() {
   const { select } = useRenter();
   const { user } = useSession();
-  const load = useCallback(
-    () => {
-      if (!user || user.role !== "renter") {
-        return Promise.reject(new Error("Sign in with a renter account to view matches."));
-      }
-      return renterService.match(user.id);
-    },
-    [user],
-  );
+  const load = useCallback(() => {
+    if (!user || user.role !== "renter") {
+      return Promise.reject(
+        new Error("Sign in with a renter account to view matches."),
+      );
+    }
+    return renterService.match(user.id);
+  }, [user]);
   const result = useBackendRead(load);
   if (!result.loading && !result.error && result.data?.length === 0)
     return <OutcomeScreen outcome="no-matches" />;
@@ -1106,7 +1102,9 @@ function Review({ room }: { room: Room }) {
     setError("");
     try {
       if (!user || user.role !== "renter") {
-        throw new Error("Sign in with a renter account to start a negotiation.");
+        throw new Error(
+          "Sign in with a renter account to start a negotiation.",
+        );
       }
       const proposal = parseNegotiationProposal(rent, deposit, leaseMonths);
       if (!proposal) {
@@ -1289,7 +1287,9 @@ function Negotiation({ record }: { record: NegotiationRecord }) {
               ? "rejected"
               : null;
       if (!decision) {
-        throw new Error("The backend returned an unexpected negotiation result.");
+        throw new Error(
+          "The backend returned an unexpected negotiation result.",
+        );
       }
       const offers: NegotiationOffer[] = [
         ...record.offers,
@@ -1533,14 +1533,12 @@ function History() {
   const result = useBackendRead(renterService.listNegotiations);
   const [filter, setFilter] = useState<"Active" | "Finished">("Active");
   const { setNegotiation, setOutcome } = useRenter();
-  const records = result.data?.filter(
-    (record) => {
-      const active = ["active", "pending", "countered", "agreed"].includes(
-        record.status,
-      );
-      return active === (filter === "Active");
-    },
-  );
+  const records = result.data?.filter((record) => {
+    const active = ["active", "pending", "countered", "agreed"].includes(
+      record.status,
+    );
+    return active === (filter === "Active");
+  });
   return (
     <Page selected="negotiations">
       <Header role />
@@ -1686,19 +1684,7 @@ const styles = StyleSheet.create({
     marginBottom: 7,
   },
   back: { width: 33, justifyContent: "center" },
-  houseMark: {
-    width: 27,
-    height: 29,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  houseWindow: {
-    width: 7,
-    height: 7,
-    backgroundColor: rust,
-    position: "absolute",
-    top: 13,
-  },
+  headerLogo: { width: 52, height: 52 },
   divider: { width: 1, height: 26, backgroundColor: dark },
   brand: { fontSize: 16, fontWeight: "700", color: "#15191A", flexShrink: 1 },
   role: {

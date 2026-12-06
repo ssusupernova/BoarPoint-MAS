@@ -1,8 +1,12 @@
+import { colors } from "@/constants/colors";
+import { Feather } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useState, type PropsWithChildren } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,11 +15,17 @@ import {
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { Feather } from "@expo/vector-icons";
-import { colors } from "@/constants/colors";
 
-export function Screen({ children, footer }: PropsWithChildren<{ footer?: React.ReactNode }>) {
+export function Screen({
+  children,
+  footer,
+  refreshing = false,
+  onRefresh,
+}: PropsWithChildren<{
+  footer?: React.ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}>) {
   return (
     <SafeAreaView style={s.page}>
       <KeyboardAvoidingView
@@ -25,6 +35,17 @@ export function Screen({ children, footer }: PropsWithChildren<{ footer?: React.
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={s.content}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={[colors.evergreen]}
+                tintColor={colors.evergreen}
+                progressBackgroundColor="#FFFFFF"
+              />
+            ) : undefined
+          }
         >
           {children}
         </ScrollView>
@@ -33,6 +54,7 @@ export function Screen({ children, footer }: PropsWithChildren<{ footer?: React.
     </SafeAreaView>
   );
 }
+
 export function Brand({ back = false }: { back?: boolean }) {
   return (
     <View style={s.brandRow}>
@@ -51,6 +73,7 @@ export function Brand({ back = false }: { back?: boolean }) {
     </View>
   );
 }
+
 export function Heading({
   title,
   subtitle,
@@ -71,6 +94,7 @@ export function Heading({
     </View>
   );
 }
+
 export function Button({
   title,
   onPress,
@@ -98,6 +122,7 @@ export function Button({
     </Pressable>
   );
 }
+
 export function TextAction({
   title,
   onPress,
@@ -115,16 +140,22 @@ export function TextAction({
     </Pressable>
   );
 }
+
 export function Field({
   label,
   password = false,
   ...props
-}: TextInputProps & { label: string; password?: boolean }) {
+}: TextInputProps & {
+  label: string;
+  password?: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
+
   return (
     <View style={s.field}>
       <Text style={s.label}>{label}</Text>
+
       <View style={[s.inputRow, focused && s.focused]}>
         <TextInput
           {...props}
@@ -137,6 +168,7 @@ export function Field({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />
+
         {password && (
           <Pressable
             accessibilityRole="button"
@@ -155,6 +187,7 @@ export function Field({
     </View>
   );
 }
+
 export function Notice({
   children,
   error = false,
@@ -170,8 +203,13 @@ export function Notice({
     </View>
   );
 }
+
 export const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.ivory },
+  page: {
+    flex: 1,
+    backgroundColor: colors.ivory,
+  },
+
   content: {
     flexGrow: 1,
     width: "100%",
@@ -180,6 +218,7 @@ export const s = StyleSheet.create({
     padding: 24,
     paddingBottom: 32,
   },
+
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -188,7 +227,13 @@ export const s = StyleSheet.create({
     minHeight: 44,
     marginBottom: 20,
   },
-  brand: { color: colors.evergreen, fontSize: 24, fontWeight: "700" },
+
+  brand: {
+    color: colors.evergreen,
+    fontSize: 24,
+    fontWeight: "700",
+  },
+
   back: {
     position: "absolute",
     left: 0,
@@ -196,11 +241,33 @@ export const s = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  backText: { fontSize: 28, color: colors.charcoal },
-  heading: { marginVertical: 16, gap: 10 },
-  title: { fontSize: 30, fontWeight: "700", color: colors.charcoal },
-  body: { fontSize: 16, lineHeight: 24, color: "#59615B" },
-  center: { textAlign: "center" },
+
+  backText: {
+    fontSize: 28,
+    color: colors.charcoal,
+  },
+
+  heading: {
+    marginVertical: 16,
+    gap: 10,
+  },
+
+  title: {
+    fontSize: 30,
+    fontWeight: "700",
+    color: colors.charcoal,
+  },
+
+  body: {
+    fontSize: 16,
+    lineHeight: 24,
+    color: "#59615B",
+  },
+
+  center: {
+    textAlign: "center",
+  },
+
   button: {
     minHeight: 52,
     borderRadius: 16,
@@ -210,28 +277,52 @@ export const s = StyleSheet.create({
     backgroundColor: colors.evergreen,
     marginTop: 16,
   },
-  buttonText: { color: "white", fontSize: 17, fontWeight: "700" },
+
+  buttonText: {
+    color: "white",
+    fontSize: 17,
+    fontWeight: "700",
+  },
+
   secondary: {
     backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: colors.evergreen,
   },
-  secondaryText: { color: colors.charcoal },
-  dim: { opacity: 0.6 },
+
+  secondaryText: {
+    color: colors.charcoal,
+  },
+
+  dim: {
+    opacity: 0.6,
+  },
+
   textAction: {
     minHeight: 48,
     paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
   },
+
   link: {
     color: "#955D49",
     fontSize: 15,
     fontWeight: "600",
     textDecorationLine: "underline",
   },
-  field: { marginTop: 16, gap: 8 },
-  label: { color: colors.charcoal, fontSize: 15, fontWeight: "600" },
+
+  field: {
+    marginTop: 16,
+    gap: 8,
+  },
+
+  label: {
+    color: colors.charcoal,
+    fontSize: 15,
+    fontWeight: "600",
+  },
+
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -240,7 +331,12 @@ export const s = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "#FFFFFF",
   },
-  focused: { borderColor: colors.evergreen, borderWidth: 2 },
+
+  focused: {
+    borderColor: colors.evergreen,
+    borderWidth: 2,
+  },
+
   input: {
     flex: 1,
     minHeight: 50,
@@ -249,16 +345,34 @@ export const s = StyleSheet.create({
     color: colors.charcoal,
     fontSize: 16,
   },
-  toggle: { minHeight: 48, paddingHorizontal: 12, justifyContent: "center" },
+
+  toggle: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+  },
+
   notice: {
     backgroundColor: "#EDE1D9",
     padding: 14,
     borderRadius: 14,
     marginTop: 16,
   },
-  noticeText: { color: colors.charcoal, lineHeight: 21, fontSize: 14 },
-  errorBox: { backgroundColor: "#F7E5DF" },
-  errorText: { color: "#963C2C" },
+
+  noticeText: {
+    color: colors.charcoal,
+    lineHeight: 21,
+    fontSize: 14,
+  },
+
+  errorBox: {
+    backgroundColor: "#F7E5DF",
+  },
+
+  errorText: {
+    color: "#963C2C",
+  },
+
   card: {
     backgroundColor: "white",
     borderRadius: 22,
@@ -266,7 +380,13 @@ export const s = StyleSheet.create({
     marginTop: 16,
     gap: 8,
   },
-  cardTitle: { fontSize: 20, fontWeight: "700", color: colors.charcoal },
+
+  cardTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: colors.charcoal,
+  },
+
   badge: {
     alignSelf: "flex-start",
     backgroundColor: "#EDE1D9",
