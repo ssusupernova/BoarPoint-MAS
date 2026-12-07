@@ -1,3 +1,4 @@
+import { HeaderActions } from "@/components/header-actions";
 import { messageFor, useBackendRead } from "@/features/backend/connection";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
@@ -687,21 +688,17 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
             style={{ width: 52, height: 52 }}
             resizeMode="contain"
           />
-          <View style={{ flex: 1, borderLeftWidth: 1, paddingLeft: 8 }}>
+          <View style={{ flex: 1, minWidth: 0, borderLeftWidth: 1, paddingLeft: 8 }}>
             <Label bold>MAS Accommodation</Label>
           </View>
-          {!["add", "terms", "negotiations", "listing"].includes(stage) && (
-            <Badge>Provider</Badge>
-          )}
+          <HeaderActions />
         </View>
-        {stage === "negotiations" && <Badge>Provider</Badge>}
         <View style={ss.row}>
           <View style={{ flex: 1 }}>
             <Label bold size={27}>
               {title[stage]}
             </Label>
           </View>
-          {stage === "listing" && <Badge soft>Provider</Badge>}
         </View>
         {subtitle[stage] &&
           (wizard && stage !== "review" ? (
@@ -1218,10 +1215,6 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
                     No persisted offers are available for this negotiation.
                   </Info>
                 )}
-                <Info>
-                  Provider counteroffer terms are not stored by the backend, so
-                  this history shows only persisted offers.
-                </Info>
               </Card>
             )}
             {stage === "negotiation" &&

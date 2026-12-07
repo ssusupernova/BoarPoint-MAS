@@ -1,3 +1,4 @@
+import { HeaderActions } from "@/components/header-actions";
 import { colors } from "@/constants/colors";
 import { useSession } from "@/features/access/session";
 import { messageFor, useBackendRead } from "@/features/backend/connection";
@@ -85,13 +86,7 @@ function RoomPhoto({
   );
 }
 
-function Header({
-  back = true,
-  role = false,
-}: {
-  back?: boolean;
-  role?: boolean;
-}) {
+function Header({ back = true }: { back?: boolean }) {
   return (
     <View style={styles.header}>
       {back && (
@@ -111,10 +106,10 @@ function Header({
         accessibilityLabel="BoardPoint logo"
       />
       <View style={styles.divider} />
-      <Text style={styles.brand} numberOfLines={1}>
+      <Text style={styles.brand}>
         MAS Accommodation
       </Text>
-      {role && <Text style={styles.role}>Renter</Text>}
+      <HeaderActions />
     </View>
   );
 }
@@ -1541,7 +1536,7 @@ function History() {
   });
   return (
     <Page selected="negotiations">
-      <Header role />
+      <Header />
       <Title subtitle="Follow your agent’s offers and outcomes.">
         Your negotiations
       </Title>
@@ -1686,7 +1681,7 @@ const styles = StyleSheet.create({
   back: { width: 33, justifyContent: "center" },
   headerLogo: { width: 52, height: 52 },
   divider: { width: 1, height: 26, backgroundColor: dark },
-  brand: { fontSize: 16, fontWeight: "700", color: "#15191A", flexShrink: 1 },
+  brand: { fontSize: 16, fontWeight: "700", color: "#15191A", flex: 1, minWidth: 0 },
   role: {
     marginLeft: "auto",
     backgroundColor: "#EFE2DA",
