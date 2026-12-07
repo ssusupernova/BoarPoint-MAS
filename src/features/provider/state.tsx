@@ -1,12 +1,13 @@
+import { useSession } from "@/features/access/session";
 import { apiRequest, apiUpload } from "@/features/backend/api";
 import { useBackendRead } from "@/features/backend/connection";
-import { useSession } from "@/features/access/session";
 import {
   createContext,
   useContext,
   useState,
   type PropsWithChildren,
 } from "react";
+import { Platform } from "react-native";
 
 export type Listing = {
   id: string;
@@ -423,10 +424,7 @@ export const providerService = {
     );
     return response.property;
   },
-  async createRoom(
-    propertyId: string,
-    input: RoomInput,
-  ): Promise<BackendRoom> {
+  async createRoom(propertyId: string, input: RoomInput): Promise<BackendRoom> {
     const response = await apiRequest<RoomResponse>(
       `/api/agents/provider/properties/${encodeURIComponent(propertyId)}/rooms`,
       { method: "POST", body: input },
@@ -559,7 +557,10 @@ const Context = createContext<Store | null>(null);
 
 export function ProviderStore({ children }: PropsWithChildren) {
   const { user } = useSession();
-  const result = useBackendRead(providerService.listListings, user?.role === "provider");
+  const result = useBackendRead(
+    providerService.listListings,
+    user?.role === "provider",
+  );
   const [draft, setDraft] = useState(blankListing);
 
   return (
@@ -596,28 +597,67 @@ export function ProviderStore({ children }: PropsWithChildren) {
                 property.id,
                 toRoomInput(propertyDraft),
               );
+          // Preserve the saved room ID even if image upload fails.
+          setDraft({
+            ...propertyDraft,
+            id: room.id,
+            availabilityId: mapListing(property, room).availabilityId,
+          });
+
           let coverUri = draft.coverUri;
+
           if (
             draft.coverUri &&
             (draft.coverUri.startsWith("file:") ||
               draft.coverUri.startsWith("content:") ||
-              draft.coverUri.startsWith("blob:"))
+              draft.coverUri.startsWith("blob:") ||
+              draft.coverUri.startsWith("data:"))
           ) {
-            const suffix = draft.coverUri.split(".").pop()?.toLowerCase();
-            const extension =
-              suffix === "png" ? "png" : suffix === "webp" ? "webp" : "jpg";
             const formData = new FormData();
-            formData.append("file", {
-              uri: draft.coverUri,
-              name: `room-cover.${extension}`,
-              type: `image/${extension === "jpg" ? "jpeg" : extension}`,
-            } as unknown as Blob);
+
+            if (Platform.OS === "web") {
+              // Web browsers require an actual Blob.
+              const response = await fetch(draft.coverUri);
+
+              if (!response.ok) {
+                throw new Error("Could not read the selected image.");
+              }
+
+              const blob = await response.blob();
+
+              const mimeType = blob.type || "image/jpeg";
+
+              const extension =
+                mimeType === "image/png"
+                  ? "png"
+                  : mimeType === "image/webp"
+                    ? "webp"
+                    : mimeType === "image/gif"
+                      ? "gif"
+                      : "jpg";
+
+              formData.append("files", blob, `room-cover.${extension}`);
+            } else {
+              // Native Android and iOS image upload.
+              const suffix = draft.coverUri.split(".").pop()?.toLowerCase();
+
+              const extension =
+                suffix === "png" ? "png" : suffix === "webp" ? "webp" : "jpg";
+
+              formData.append("files", {
+                uri: draft.coverUri,
+                name: `room-cover.${extension}`,
+                type: `image/${extension === "jpg" ? "jpeg" : extension}`,
+              } as unknown as Blob);
+            }
+
             const uploaded = await apiUpload<{
-              images: { image_url: string; is_primary: boolean }[];
-            }>(
-              `/api/images/rooms/${encodeURIComponent(room.id)}`,
-              formData,
-            );
+              images: {
+                image_url: string;
+                is_primary: boolean;
+              }[];
+            }>(`/api/images/rooms/${encodeURIComponent(room.id)}`, formData);
+
             coverUri =
               uploaded.images.find((image) => image.is_primary)?.image_url ??
               uploaded.images[0]?.image_url;
