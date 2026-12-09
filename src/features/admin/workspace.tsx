@@ -7,7 +7,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { Button, Field, Heading, Notice, Screen } from "@/components/access/ui";
 import { colors } from "@/constants/colors";
@@ -95,6 +95,61 @@ function Card({
         {status && <Text style={styles.badge}>{status}</Text>}
       </View>
       {children}
+    </View>
+  );
+}
+
+function FilterDropdown({
+  label, value, options, onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly string[];
+  onChange: (value: string) => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <View style={styles.filterCell}>
+      <Text style={styles.filterLabel}>{label}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label + ": " + value}
+        accessibilityState={{ expanded: visible }}
+        onPress={() => setVisible(true)}
+        style={styles.dropdown}
+      >
+        <Text style={styles.dropdownText}>{value}</Text>
+        <Feather name="chevron-down" size={18} color={colors.charcoal} />
+      </Pressable>
+      <Modal visible={visible} transparent animationType="fade"
+        onRequestClose={() => setVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill}
+            accessibilityLabel="Close filter" accessibilityRole="button"
+            onPress={() => setVisible(false)} />
+          <View style={styles.filterMenu} accessibilityViewIsModal>
+            <View style={styles.row}>
+              <Text style={styles.cardTitle}>{label}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close filter"
+                style={styles.iconButton} onPress={() => setVisible(false)}>
+                <Feather name="x" size={22} color={colors.charcoal} />
+              </Pressable>
+            </View>
+            <ScrollView>
+              {options.map((option) => (
+                <Pressable key={option} accessibilityRole="radio"
+                  accessibilityState={{ checked: option === value }}
+                  style={styles.filterOption}
+                  onPress={() => { onChange(option); setVisible(false); }}>
+                  <Text style={styles.dropdownText}>{option}</Text>
+                  {option === value &&
+                    <Feather name="check" size={20} color={colors.evergreen} />}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -593,6 +648,8 @@ export function AdminWorkspace() {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
+  const [roleFilter, setRoleFilter] = useState("All roles");
+  const [statusFilter, setStatusFilter] = useState("All statuses");
 
   const entry = selected
     ? records[selected.type].find((item) => item.id === selected.id)
@@ -617,6 +674,8 @@ export function AdminWorkspace() {
     setFeedback("");
     setQuery("");
     setFilter("All");
+    setRoleFilter("All roles");
+    setStatusFilter("All statuses");
   }
 
   function open(type: RecordType, id: string) {
@@ -727,7 +786,12 @@ export function AdminWorkspace() {
                 : item.status;
 
           return (
-            (filter === "All" || filter === status || filter === item.role) &&
+            (page === "Users"
+              ? (roleFilter === "All roles" ||
+                  (roleFilter === "Provider" ? item.role === "Landlord" : item.role === roleFilter)) &&
+                (statusFilter === "All statuses" ||
+                  (statusFilter === "Active" ? item.status === "Active" : statusFilter === status))
+              : page === "Approvals" || filter === "All" || filter === status) &&
             matches(`${item.name} ${item.info}`)
           );
         })
@@ -779,25 +843,31 @@ export function AdminWorkspace() {
               />
               <Text style={styles.brand}>MAS Accommodation</Text>
             </View>
-            <Text style={styles.badge}>Admin</Text>
-          </View>
-          {page === "Dashboard" ? (
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Heading title="Dashboard" />
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Notifications"
-                onPress={() => router.push("/notifications")}
-                style={styles.iconButton}
-              >
-                <Feather name="bell" size={23} color={colors.charcoal} />
+            <View style={styles.headerActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Open profile"
+                style={styles.iconButton} onPress={() => navigate("Profile")}>
+                <Feather name="user" size={22} color={colors.charcoal} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Notifications"
+                style={styles.iconButton} onPress={() => router.push("/notifications")}>
+                <Feather name="bell" size={22} color={colors.charcoal} />
               </Pressable>
             </View>
-          ) : (
-            <Heading title={entry ? entry.name : page} />
+          </View>
+          {entry && (
+            <Pressable accessibilityRole="button"
+              accessibilityLabel={`Back to ${page.toLowerCase()}`}
+              disabled={busy} style={styles.backButton}
+              onPress={() => {
+                setSelected(undefined);
+                setDecision(undefined);
+                setFeedback("");
+              }}>
+              <Feather name="arrow-left" size={20} color={colors.charcoal} />
+              <Text style={styles.sub}>Back</Text>
+            </Pressable>
           )}
+          <Heading title={entry ? entry.name : page} />
         </>
       )}
 
@@ -877,10 +947,10 @@ export function AdminWorkspace() {
               {selected.type === "user" &&
                 entry.role === "Landlord" &&
                 entry.status === "Pending" && (
-                  <>
-                    {action("Approve provider", "Approved")}
-                    {action("Reject provider", "Rejected")}
-                  </>
+                  <View style={styles.actionRow}>
+                    <View style={styles.filterCell}>{action("Approve", "Approved")}</View>
+                    <View style={styles.filterCell}>{action("Reject", "Rejected")}</View>
+                  </View>
                 )}
 
               {selected.type === "user" &&
@@ -908,15 +978,7 @@ export function AdminWorkspace() {
                 </>
               )}
 
-              <Button
-                title={`Back to ${page.toLowerCase()}`}
-                secondary
-                onPress={() => {
-                  setSelected(undefined);
-                  setDecision(undefined);
-                  setFeedback("");
-                }}
-              />
+
             </>
           )}
         </>
@@ -1206,23 +1268,17 @@ export function AdminWorkspace() {
                 onChangeText={setQuery}
               />
 
-              {choices(
-                page === "Approvals"
-                  ? ["All"]
-                  : page === "Users"
-                    ? [
-                        "All",
-                        "Renter",
-                        "Landlord",
-                        "Active",
-                        "Approved",
-                        "Pending",
-                        "Rejected",
-                        "Suspended",
-                      ]
-                    : ["All", "Pending", "Verified", "Rejected"],
-                filter,
-                setFilter,
+              {page === "Users" && (
+                <View style={styles.actionRow}>
+                  <FilterDropdown label="Role" value={roleFilter}
+                    options={["All roles", "Renter", "Provider"]} onChange={setRoleFilter} />
+                  <FilterDropdown label="Status" value={statusFilter}
+                    options={["All statuses", "Active", "Approved", "Pending", "Rejected", "Suspended"]}
+                    onChange={setStatusFilter} />
+                </View>
+              )}
+              {page === "Listings" && choices(
+                ["All", "Pending", "Verified", "Rejected"], filter, setFilter,
               )}
 
               {result.data && filtered.length === 0 && (
@@ -1438,6 +1494,23 @@ export function AdminWorkspace() {
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 2 },
+  actionRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  filterCell: { flex: 1, minWidth: 0 },
+  filterLabel: { color: colors.charcoal, fontSize: 13, fontWeight: "600", marginBottom: 6 },
+  dropdown: { flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    gap: 6, minHeight: 48, padding: 12, borderRadius: 12, backgroundColor: "white",
+    borderWidth: 1, borderColor: "#DADDD7" },
+  dropdownText: { flexShrink: 1, color: colors.charcoal, fontSize: 14 },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "center", padding: 24 },
+  filterMenu: { backgroundColor: "white", borderRadius: 16, padding: 16,
+    width: "100%", maxWidth: 440, maxHeight: "80%", alignSelf: "center" },
+  filterOption: { flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    minHeight: 48, paddingVertical: 12, paddingHorizontal: 8 },
+  backButton: { flexDirection: "row", alignItems: "center", gap: 8,
+    alignSelf: "flex-start", minHeight: 44 },
+
   welcome: {
     backgroundColor: colors.evergreen,
     borderRadius: 18,

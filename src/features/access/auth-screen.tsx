@@ -60,7 +60,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
     return (
       <Redirect
         href={
-          session.user.role === "admin" ? "/admin" : "/notifications"
+          session.user.role === "admin" ? "/admin" : session.user.role === "provider" ? "/provider" : "/renter"
         }
       />
     );
@@ -104,7 +104,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
     try {
       if (mode === "login") {
         const user = await session.signIn({ email: email.trim(), password });
-        router.replace(user.role === "admin" ? "/admin" : "/notifications");
+        router.replace(user.role === "admin" ? "/admin" : user.role === "provider" ? "/provider" : "/renter");
         return;
       }
       if (mode === "signup") {
@@ -252,7 +252,7 @@ export function AuthScreen({ mode }: { mode: Mode }) {
           title="Continue to BoardPoint"
           onPress={() =>
             router.replace(
-              session.user?.role === "admin" ? "/admin" : "/notifications",
+              session.user?.role === "admin" ? "/admin" : session.user?.role === "provider" ? "/provider" : "/renter",
             )
           }
         />
