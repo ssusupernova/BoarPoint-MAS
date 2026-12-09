@@ -1,4 +1,10 @@
 import { HeaderActions } from "@/components/header-actions";
+import { BarangayPicker } from "@/components/ui/barangay-picker";
+import {
+  createDapitanAddress,
+  DAPITAN_CITY,
+  HOUSE_RULES,
+} from "@/constants/dapitan";
 import { messageFor, useBackendRead } from "@/features/backend/connection";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
@@ -602,7 +608,11 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
       set={(v) => update({ [k]: v })}
       choices={choices}
       display={display}
-      multi={k === "description" || k === "roomDescription"}
+      multi={
+        k === "description" ||
+        k === "roomDescription" ||
+        k === "additionalHouseRules"
+      }
       number={display === currency}
     />
   );
@@ -616,6 +626,12 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
   const months = Array.from({ length: 36 }, (_, i) => String(i + 1));
   const lease = (v: string) => v + " months";
   const included = d.inclusions.join(" + ") || "None";
+  const toggleHouseRule = (rule: string) =>
+    update({
+      houseRules: d.houseRules.includes(rule)
+        ? d.houseRules.filter((selected) => selected !== rule)
+        : [...d.houseRules, rule],
+    });
   const limits = (
     <>
       <Row i="database" label="Rent floor" value={currency(d.minRent)} />
@@ -765,13 +781,37 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
                   "Shared room",
                   "Studio",
                 ])}
-                b={field(
-                  "area",
-                  "Area",
-                  Array.from(new Set([d.area, "Dapitan City", "Dipolog City"])),
-                )}
+                b={
+                  <BarangayPicker
+                    label="Barangay"
+                    value={d.area}
+                    onChange={(area) =>
+                      update({
+                        area,
+                        address: createDapitanAddress(
+                          area,
+                          d.specificLocation,
+                        ),
+                      })
+                    }
+                  />
+                }
               />
-              {field("address", "Address")}
+              <Label size={12}>City: {DAPITAN_CITY} (fixed)</Label>
+              <Field
+                label="Street, purok, or landmark (optional)"
+                value={d.specificLocation}
+                set={(specificLocation) =>
+                  update({
+                    specificLocation,
+                    address: createDapitanAddress(d.area, specificLocation),
+                  })
+                }
+              />
+              <Label size={12}>
+                Complete address:{" "}
+                {d.address || createDapitanAddress(d.area, d.specificLocation)}
+              </Label>
               {field("description", "Property description")}
               {field("roomDescription", "Room description")}
               <CoverPicker
@@ -814,15 +854,25 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
               </View>
             </Card>
             <Card title="House rules">
-              <Pressable
-                style={ss.row}
-                onPress={() => update({ noSmoking: !d.noSmoking })}
-              >
-                {icon(d.noSmoking ? "check-square" : "square")}
-                <Label>No smoking indoors</Label>
-              </Pressable>
+              <View style={ss.ruleOptions}>
+                {HOUSE_RULES.map((rule) => {
+                  const selected = d.houseRules.includes(rule);
+                  return (
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: selected }}
+                      key={rule}
+                      onPress={() => toggleHouseRule(rule)}
+                      style={ss.ruleOption}
+                    >
+                      {icon(selected ? "check-square" : "square", 15)}
+                      <Label size={12}>{rule}</Label>
+                    </Pressable>
+                  );
+                })}
+              </View>
               {field(
-                "quiet",
+                "quietHoursStart",
                 "Quiet hours start",
                 Array.from(
                   { length: 48 },
@@ -833,6 +883,15 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
                 ),
                 time,
               )}
+              {!!d.quietHoursStart && (
+                <Button
+                  small
+                  outline
+                  text="Clear quiet hours"
+                  press={() => update({ quietHoursStart: "" })}
+                />
+              )}
+              {field("additionalHouseRules", "Additional house rules (optional)")}
             </Card>
             <Info>
               Next: availability and rental terms. Private agent settings follow
@@ -921,7 +980,13 @@ export function ProviderWorkspace({ stage }: { stage: string }) {
         )}
         {stage === "review" && (
           <>
-            <Card title="Room information" edit={() => navigate("add")}>
+            <Card
+              title="Room information"
+              edit={() => {
+                start(d);
+                navigate("add");
+              }}
+            >
               {d.coverUri && <Photo uri={d.coverUri} />}
               <Row i="home" label={d.name} value="Property" />
               <Row i="key" label={d.roomName} value={d.type} />
@@ -1366,6 +1431,14 @@ const ss = StyleSheet.create({
     borderColor: "#A7B1A8",
     borderRadius: 18,
     paddingVertical: 6,
+  },
+  ruleOptions: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  ruleOption: {
+    width: "48%",
+    minHeight: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   segment: {
     flexDirection: "row",

@@ -1,4 +1,5 @@
 import type { Listing } from "./state";
+import { isDapitanBarangay } from "../../constants/dapitan";
 
 export function validateListing(d: Listing, step: string): string {
   const nonnegative = (v: string) =>
@@ -9,8 +10,12 @@ export function validateListing(d: Listing, step: string): string {
     !Number.isNaN(Date.parse(v)) &&
     new Date(v).toISOString().slice(0, 10) === v;
   if (step === "add" || step === "review") {
-    if (![d.name, d.roomName, d.area, d.address].every((v) => v.trim()))
-      return "Complete the property name, room name, area and address.";
+    if (![d.name, d.roomName].every((v) => v.trim()))
+      return "Complete the property name and room name.";
+    if (!isDapitanBarangay(d.area))
+      return "Select a valid Dapitan City barangay.";
+    if (!d.address.trim())
+      return "The complete property address could not be generated.";
   }
   if (step === "terms" || step === "review") {
     if (!nonnegative(d.rent) || !nonnegative(d.deposit) || !integer(d.lease))

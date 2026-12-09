@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS public.properties (
     property_name VARCHAR(150) NOT NULL,
     address TEXT NOT NULL,
     area VARCHAR(150) NOT NULL,
+    specific_location TEXT NOT NULL DEFAULT '',
+    house_rules JSONB NOT NULL DEFAULT '[]'::jsonb,
+    quiet_hours_start VARCHAR(5),
+    additional_house_rules TEXT,
     description TEXT,
     verification_status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (verification_status IN ('pending', 'verified', 'rejected')),

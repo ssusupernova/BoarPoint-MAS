@@ -1,4 +1,5 @@
 import { apiRequest } from "@/features/backend/api";
+import { ALL_DAPITAN_BARANGAYS } from "@/constants/dapitan";
 import {
   createContext,
   useContext,
@@ -22,6 +23,8 @@ export type Room = {
   photoUrl?: string;
   lease?: string;
   rules?: string[];
+  quietHoursStart?: string;
+  additionalHouseRules?: string;
 };
 export type Requirements = {
   area: string;
@@ -119,6 +122,9 @@ type MatchmakingRoom = {
   inclusions: { wifi: boolean; water: boolean; electricity: boolean };
   suitability_score: number;
   photo_url: string | null;
+  house_rules?: string[] | null;
+  quiet_hours_start?: string | null;
+  additional_house_rules?: string | null;
 };
 type MatchmakingResponse = {
   success: boolean;
@@ -445,6 +451,9 @@ export const renterService = {
       photoUrl: room.photo_url ?? undefined,
       leaseMonths: room.lease_months,
       lease: `${room.lease_months} months`,
+      rules: room.house_rules ?? [],
+      quietHoursStart: room.quiet_hours_start ?? undefined,
+      additionalHouseRules: room.additional_house_rules ?? undefined,
     }));
   },
   start: async (
@@ -568,7 +577,7 @@ export const renterService = {
   },
 };
 const initialRequirements: Requirements = {
-  area: "", type: "", min: "", max: "", date: "", months: "", amenities: [],
+  area: ALL_DAPITAN_BARANGAYS, type: "", min: "", max: "", date: "", months: "", amenities: [],
   rentLimit: "", depositLimit: "", minLease: "", maxLease: "", moveWindow: "",
   priorities: { "Monthly rent": 25, Deposit: 25, "Lease duration": 25, Inclusions: 25 },
 };

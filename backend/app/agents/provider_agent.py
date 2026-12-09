@@ -138,6 +138,12 @@ class ProviderAgent:
                 "property_name": property_item.property_name,
                 "address": property_item.address,
                 "area": property_item.area,
+                "specific_location": property_item.specific_location or "",
+                "house_rules": property_item.house_rules or [],
+                "quiet_hours_start": property_item.quiet_hours_start,
+                "additional_house_rules": (
+                    property_item.additional_house_rules or ""
+                ),
                 "description": property_item.description,
                 "verification_status": property_item.verification_status,
                 "rooms": room_results

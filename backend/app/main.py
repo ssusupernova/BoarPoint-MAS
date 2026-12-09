@@ -2,12 +2,13 @@
 from decimal import Decimal
 from datetime import date
 import os
+import re
 from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -33,6 +34,12 @@ from app.db_models import (
     RoomAvailability,
     User,
 )
+from app.dapitan import (
+    ALL_DAPITAN_BARANGAYS,
+    HOUSE_RULES,
+    is_dapitan_barangay,
+    make_dapitan_address,
+)
 
 
 class StrictRequest(BaseModel):
@@ -53,19 +60,90 @@ class RenterPreferencesRequest(BaseModel):
     amenities: List[str]
     priorities: Dict[str, Decimal]
 
+    @field_validator("area")
+    @classmethod
+    def validate_area(cls, value: str) -> str:
+        value = value.strip()
+        if value != ALL_DAPITAN_BARANGAYS and not is_dapitan_barangay(value):
+            raise ValueError("Select a Dapitan City barangay or all barangays.")
+        return value
+
 
 class PropertyCreateRequest(StrictRequest):
     property_name: str = Field(min_length=1)
     address: str = Field(min_length=1)
     area: str = Field(min_length=1)
+    specific_location: str = Field(default="", max_length=250)
+    house_rules: List[str] = Field(default_factory=list)
+    quiet_hours_start: Optional[str] = None
+    additional_house_rules: Optional[str] = Field(default=None, max_length=2000)
     description: Optional[str] = None
+
+    @field_validator("area")
+    @classmethod
+    def validate_area(cls, value: str) -> str:
+        value = value.strip()
+        if not is_dapitan_barangay(value):
+            raise ValueError("Select a valid Dapitan City barangay.")
+        return value
+
+    @field_validator("house_rules")
+    @classmethod
+    def validate_house_rules(cls, value: List[str]) -> List[str]:
+        invalid = set(value) - set(HOUSE_RULES)
+        if invalid:
+            raise ValueError("One or more house rules are not supported.")
+        return list(dict.fromkeys(value))
+
+    @field_validator("quiet_hours_start")
+    @classmethod
+    def validate_quiet_hours(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not re.fullmatch(
+            r"(?:[01]\d|2[0-3]):[0-5]\d", value
+        ):
+            raise ValueError("Quiet hours must use HH:MM in 24-hour time.")
+        return value
 
 
 class PropertyUpdateRequest(StrictRequest):
     property_name: Optional[str] = Field(default=None, min_length=1)
     address: Optional[str] = Field(default=None, min_length=1)
     area: Optional[str] = Field(default=None, min_length=1)
+    specific_location: Optional[str] = Field(default=None, max_length=250)
+    house_rules: Optional[List[str]] = None
+    quiet_hours_start: Optional[str] = None
+    additional_house_rules: Optional[str] = Field(default=None, max_length=2000)
     description: Optional[str] = None
+
+    @field_validator("area")
+    @classmethod
+    def validate_area(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            value = value.strip()
+            if not is_dapitan_barangay(value):
+                raise ValueError("Select a valid Dapitan City barangay.")
+        return value
+
+    @field_validator("house_rules")
+    @classmethod
+    def validate_house_rules(
+        cls, value: Optional[List[str]]
+    ) -> Optional[List[str]]:
+        if value is not None:
+            invalid = set(value) - set(HOUSE_RULES)
+            if invalid:
+                raise ValueError("One or more house rules are not supported.")
+            return list(dict.fromkeys(value))
+        return value
+
+    @field_validator("quiet_hours_start")
+    @classmethod
+    def validate_quiet_hours(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and not re.fullmatch(
+            r"(?:[01]\d|2[0-3]):[0-5]\d", value
+        ):
+            raise ValueError("Quiet hours must use HH:MM in 24-hour time.")
+        return value
 
 
 class AvailabilityRequest(StrictRequest):
@@ -328,6 +406,10 @@ def _property_payload(property_record: Property) -> Dict:
         "property_name": property_record.property_name,
         "address": property_record.address,
         "area": property_record.area,
+        "specific_location": property_record.specific_location or "",
+        "house_rules": property_record.house_rules or [],
+        "quiet_hours_start": property_record.quiet_hours_start,
+        "additional_house_rules": property_record.additional_house_rules or "",
         "description": property_record.description,
         "verification_status": property_record.verification_status,
     }
@@ -580,6 +662,13 @@ def create_provider_property(
                 status_code=422,
                 detail=f"{key.replace('_', ' ').capitalize()} is required."
             )
+    values["specific_location"] = values["specific_location"].strip()
+    values["additional_house_rules"] = (
+        values["additional_house_rules"] or ""
+    ).strip()
+    values["address"] = make_dapitan_address(
+        values["area"], values["specific_location"]
+    )
 
     property_record = Property(
         provider_id=current_user.id,
@@ -619,6 +708,28 @@ def update_provider_property(
                     detail=f"{key.replace('_', ' ').capitalize()} is required."
                 )
             values[key] = values[key].strip()
+
+    if "specific_location" in values:
+        values["specific_location"] = (values["specific_location"] or "").strip()
+    if "house_rules" in values and values["house_rules"] is None:
+        values["house_rules"] = []
+    if "additional_house_rules" in values:
+        values["additional_house_rules"] = (
+            values["additional_house_rules"] or ""
+        ).strip()
+
+    effective_area = values.get("area", property_record.area)
+    if is_dapitan_barangay(effective_area) and (
+        "area" in values
+        or "specific_location" in values
+        or "address" in values
+    ):
+        effective_location = values.get(
+            "specific_location", property_record.specific_location or ""
+        )
+        values["address"] = make_dapitan_address(
+            effective_area, effective_location or ""
+        )
 
     for key, value in values.items():
         setattr(property_record, key, value)

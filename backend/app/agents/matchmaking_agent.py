@@ -16,6 +16,7 @@ from app.db_models import (
     Booking,
     RoomImage,
 )
+from app.dapitan import matches_area
 from app.agents.renter_agent import RenterAgent
 
 
@@ -159,9 +160,9 @@ class MatchmakingAgent:
                 continue
 
             # Check 3: Preferred area
-            if (
-                property_item.area.lower()
-                != preferences["preferred_area"].lower()
+            if not matches_area(
+                preferences["preferred_area"],
+                property_item.area,
             ):
                 continue
 
@@ -303,6 +304,9 @@ class MatchmakingAgent:
                 "property_name": property_item.property_name,
                 "area": property_item.area,
                 "address": property_item.address,
+                "house_rules": property_item.house_rules or [],
+                "quiet_hours_start": property_item.quiet_hours_start,
+                "additional_house_rules": property_item.additional_house_rules,
                 "photo_url": photo_url,
                 "requested_move_in_date": move_in_date.isoformat(),
                 "estimated_move_out_date": requested_move_out_date.isoformat(),

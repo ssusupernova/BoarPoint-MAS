@@ -54,6 +54,14 @@ class Property(Base):
     property_name = Column(String, nullable=False)
     address = Column(Text, nullable=False)
     area = Column(String, nullable=False)
+    specific_location = Column(Text, nullable=False, server_default=text("''"))
+    house_rules = Column(
+        JSONB,
+        nullable=False,
+        server_default=text("'[]'::jsonb")
+    )
+    quiet_hours_start = Column(String(5), nullable=True)
+    additional_house_rules = Column(Text, nullable=True)
     description = Column(Text, nullable=True)
     verification_status = Column(String, nullable=False,
                                  server_default=text("'pending'"))

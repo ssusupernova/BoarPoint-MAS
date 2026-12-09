@@ -1,6 +1,7 @@
 import { useSession } from "@/features/access/session";
 import { apiRequest, apiUpload } from "@/features/backend/api";
 import { useBackendRead } from "@/features/backend/connection";
+import { createDapitanAddress } from "@/constants/dapitan";
 import {
   createContext,
   useContext,
@@ -21,12 +22,14 @@ export type Listing = {
   type: string;
   area: string;
   address: string;
+  specificLocation: string;
   description: string;
   roomDescription: string;
   coverUri?: string;
   inclusions: string[];
-  noSmoking: boolean;
-  quiet: string;
+  houseRules: string[];
+  quietHoursStart: string;
+  additionalHouseRules: string;
   rent: string;
   deposit: string;
   lease: string;
@@ -222,6 +225,10 @@ type BackendProperty = {
   property_name: string;
   address: string;
   area: string;
+  specific_location: string | null;
+  house_rules: string[];
+  quiet_hours_start: string | null;
+  additional_house_rules: string | null;
   description: string | null;
   verification_status: string;
   rooms?: BackendRoom[];
@@ -246,6 +253,10 @@ type PropertyInput = {
   property_name: string;
   address: string;
   area: string;
+  specific_location: string;
+  house_rules: string[];
+  quiet_hours_start: string | null;
+  additional_house_rules: string;
   description: string;
 };
 
@@ -322,6 +333,7 @@ function mapListing(property: BackendProperty, room: BackendRoom): Listing {
     type: room.room_type,
     area: property.area,
     address: property.address,
+    specificLocation: property.specific_location ?? "",
     description: property.description ?? "",
     roomDescription: room.description ?? "",
     coverUri: room.cover_uri ?? undefined,
@@ -330,8 +342,9 @@ function mapListing(property: BackendProperty, room: BackendRoom): Listing {
       room.water_included && "Water",
       room.electricity_included && "Electricity",
     ].filter((value): value is string => Boolean(value)),
-    noSmoking: false,
-    quiet: "",
+    houseRules: property.house_rules ?? [],
+    quietHoursStart: property.quiet_hours_start ?? "",
+    additionalHouseRules: property.additional_house_rules ?? "",
     rent: String(room.monthly_rent),
     deposit: String(room.deposit_amount),
     lease: String(room.lease_months),
@@ -351,8 +364,12 @@ function mapListing(property: BackendProperty, room: BackendRoom): Listing {
 function toPropertyInput(listing: Listing): PropertyInput {
   return {
     property_name: listing.name,
-    address: listing.address,
+    address: createDapitanAddress(listing.area, listing.specificLocation),
     area: listing.area,
+    specific_location: listing.specificLocation,
+    house_rules: listing.houseRules,
+    quiet_hours_start: listing.quietHoursStart || null,
+    additional_house_rules: listing.additionalHouseRules,
     description: listing.description,
   };
 }
@@ -522,10 +539,12 @@ const blankListing = (): Listing => ({
   type: "",
   area: "",
   address: "",
+  specificLocation: "",
   description: "",
   inclusions: [],
-  noSmoking: false,
-  quiet: "",
+  houseRules: [],
+  quietHoursStart: "",
+  additionalHouseRules: "",
   rent: "",
   deposit: "",
   lease: "",

@@ -1,4 +1,5 @@
 import { HeaderActions } from "@/components/header-actions";
+import { BarangayPicker } from "@/components/ui/barangay-picker";
 import { colors } from "@/constants/colors";
 import { useSession } from "@/features/access/session";
 import { messageFor, useBackendRead } from "@/features/backend/connection";
@@ -694,11 +695,11 @@ export function Requirements() {
         Find your next room
       </Title>
       <Card>
-        <Input
-          label="Area (as listed by the property)"
+        <BarangayPicker
+          label="Preferred barangay"
           value={r.area}
-          onChangeText={(area) => update({ area })}
-          placeholder="e.g. Potol"
+          allowAll
+          onChange={(area) => update({ area })}
         />
         <Input
           label="Room type"
@@ -1063,17 +1064,35 @@ function Details({ room }: { room: Room }) {
           label="Inclusions"
           value={room.amenities.join(" + ") || "None"}
         />
+        <Line
+          icon="map-pin"
+          label="Complete address"
+          value={room.address || room.area}
+        />
       </Card>
-      {!!room.rules?.length && (
-        <Card>
-          <Text style={styles.sectionTitle}>House rules</Text>
-          {room.rules.map((rule) => (
-            <Text key={rule} style={styles.ruleText}>
-              {rule}
+      <Card>
+        <Text style={styles.sectionTitle}>House rules</Text>
+        {room.rules?.map((rule) => (
+          <Text key={rule} style={styles.ruleText}>
+            • {rule}
+          </Text>
+        ))}
+        {!!room.quietHoursStart && (
+          <Text style={styles.ruleText}>
+            Quiet hours start at {room.quietHoursStart}
+          </Text>
+        )}
+        {!!room.additionalHouseRules && (
+          <Text style={styles.ruleText}>{room.additionalHouseRules}</Text>
+        )}
+        {!room.rules?.length &&
+          !room.quietHoursStart &&
+          !room.additionalHouseRules && (
+            <Text style={styles.ruleText}>
+              No house rules specified by the provider
             </Text>
-          ))}
-        </Card>
-      )}
+          )}
+      </Card>
       <Action title="Review negotiation" onPress={() => go("review")} />
     </Page>
   );
